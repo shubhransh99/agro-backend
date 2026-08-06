@@ -5,6 +5,7 @@ This file defines the project-specific rules, style guidelines, and conventions 
 ## 0. Context & State Management
 - **Rule:** Before starting any new development, refactoring, or planning, you MUST read `.agents/project_status.md` to check the current project state, completed features, and credentials.
 - **Rule:** When you complete a module, add a feature, or change configuration baselines, you MUST update `.agents/project_status.md` to keep the progress history accurate for subsequent chats.
+- **Rule:** Refer to `.agents/crude_modules.md` for the draft list of MVP modules. We MUST decide on which module to build next and iterate on its schema/conventions with the user BEFORE writing any code. The draft list is not final and will change based on active scenarios.
 
 ## 1. Tech Stack
 - **Framework:** Laravel 13.x (PHP 8.4)
