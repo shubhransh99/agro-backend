@@ -1,58 +1,221 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Agro Pharma Backend
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Laravel and Filament backend for the Agro Pharma OEM platform. This application serves two interfaces from one codebase:
 
-## About Laravel
+- A versioned JSON API for the public website and future integrations.
+- A Filament administration panel for managing content, products, inquiries, and other business modules.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+The domain modules are still being planned. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for draft module ideas.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Technology
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.4
+- Laravel 13
+- Filament 5
+- MySQL or MariaDB
+- Laravel API Resources
+- Vite and Tailwind CSS
 
-## Learning Laravel
+SQLite is not part of the development, testing, or production baseline.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Requirements
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- PHP 8.4 with the extensions required by Laravel, including `pdo_mysql`, `intl`, and `zip`
+- Composer
+- MySQL 8+ or a compatible MariaDB release
+- Node.js and npm
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## Local setup
 
-## Agentic Development
+1. Install dependencies and create the environment file:
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+   ```bash
+   composer install
+   cp .env.example .env
+   npm install
+   ```
+
+2. Create a MySQL or MariaDB database. The example environment expects `agro_backend`:
+
+   ```sql
+   CREATE DATABASE agro_backend CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+
+3. Update the `DB_*` values in `.env`, then initialize the application:
+
+   ```bash
+   php artisan key:generate
+   php artisan migrate
+   php artisan storage:link
+   npm run build
+   ```
+
+4. To create or update the initial Filament administrator, temporarily set these values in `.env`:
+
+   ```dotenv
+   ADMIN_NAME="Agro Pharma Admin"
+   ADMIN_EMAIL=admin@agro.com
+   ADMIN_PASSWORD=choose-a-strong-password
+   ```
+
+   Then run:
+
+   ```bash
+   php artisan db:seed
+   ```
+
+   Remove `ADMIN_PASSWORD` from `.env` after seeding if repeated seeding should not reset the account. Never commit real credentials.
+
+5. Start the application in your terminal:
+
+   ```bash
+   php artisan serve
+   ```
+
+The Filament panel is available at `http://localhost:8000/admin`.
+
+## Recovering the admin password
+
+Do **not** empty the users table or run `migrate:fresh` just because an administrator password was forgotten. Reset only the existing account with the interactive command:
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+php artisan admin:reset-password
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+The command defaults to `admin@agro.com`. To reset another account:
 
-## Contributing
+```bash
+php artisan admin:reset-password user@example.com
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+The password prompt is hidden and requires at least 12 characters.
 
-## Code of Conduct
+## API access and security
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+The Next.js frontend must call Laravel only from server components, server actions, or route handlers. Browser code must not call Laravel directly or receive the shared API key.
 
-## Security Vulnerabilities
+Generate a strong key:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
+```
 
-## License
+Set it in Laravel's `.env`:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```dotenv
+API_KEY_HEADER=X-API-Key
+API_KEYS=generated-key
+```
+
+`API_KEYS` accepts comma-separated values so a new key can be introduced before removing an old key during rotation.
+
+Set the same value in the Next.js server environment without a `NEXT_PUBLIC_` prefix:
+
+```dotenv
+AGRO_BACKEND_URL=https://backend.example.com
+AGRO_BACKEND_API_KEY=generated-key
+```
+
+A server-only Next.js request can then attach the key:
+
+```ts
+const response = await fetch(`${process.env.AGRO_BACKEND_URL}/api/v1/products`, {
+  headers: {
+    Accept: 'application/json',
+    'X-API-Key': process.env.AGRO_BACKEND_API_KEY!,
+  },
+});
+```
+
+All `/api/v1` routes fail closed when no server key is configured and return HTTP 401 for a missing or invalid key. Laravel's `/up` infrastructure health endpoint remains outside API-key middleware.
+
+The access policy is:
+
+- Public website content needs no end-user login but is fetched through the authenticated Next.js server boundary.
+- Public form submissions use the same server key plus Form Request validation, rate limiting, and CAPTCHA or Turnstile where appropriate.
+- Filament continues to use session authentication at `/admin`.
+- Future customer, distributor, or mobile APIs can add Laravel Sanctum bearer tokens separately.
+- The shared key is an access boundary, not a replacement for HTTPS, throttling, bot protection, or network restrictions.
+
+All API routes are versioned under `/api/v1` and split into module files under `routes/api/`.
+
+Current system endpoint:
+
+```text
+GET /api/v1/status
+```
+
+Successful resource responses use this envelope:
+
+```json
+{
+  "data": {},
+  "success": true,
+  "message": null
+}
+```
+
+Errors are rendered globally by `bootstrap/app.php`:
+
+```json
+{
+  "success": false,
+  "message": "Error summary",
+  "errors": null
+}
+```
+
+Expected error statuses include 401, 403, 404, 422, and 500. Production responses hide internal exception details.
+
+## Architecture
+
+```text
+app/Http/Controllers/Api/   Thin module-specific API controllers
+app/Http/Resources/         JSON response resources and envelope metadata
+app/Models/                 Eloquent domain models
+app/Services/               Business logic and database workflows
+app/Filament/               Admin resources, pages, and widgets
+routes/api.php               API version and section registration
+routes/api/                  Module-specific API routes
+```
+
+Controllers should delegate validation to Form Requests, output to API Resources, and business/database workflows to focused service classes.
+
+## Testing
+
+Tests use a separate MySQL database named `agro_backend_test` by default. Create it before running database-dependent tests:
+
+```sql
+CREATE DATABASE agro_backend_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Adjust the test database values in `phpunit.xml` for your local environment, then run:
+
+```bash
+php artisan test
+```
+
+Never point automated tests at the shared development or production database.
+
+## Code quality
+
+Format PHP code with:
+
+```bash
+./vendor/bin/pint
+```
+
+PHP files do not require `declare(strict_types=1);`. Use practical parameter and return type hints where they improve clarity.
+
+## Development workflow
+
+Repository-specific development rules are in `.agents/AGENTS.md`.
+
+Before implementing a domain module:
+
+1. Read `.agents/project_status.md`.
+2. Review the relevant draft in `.agents/crude_modules.md`.
+3. Agree on the module schema and behavior before writing code.
+4. Update the progress tracker and relevant documentation when implementation or setup changes.
+
+Use conventional commit prefixes such as `feat:`, `fix:`, `docs:`, `refactor:`, and `test:`.
