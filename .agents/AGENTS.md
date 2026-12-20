@@ -8,6 +8,7 @@ This file defines the project-specific rules, style guidelines, and conventions 
 - **Rule:** Keep `README.md` and other relevant documentation synchronized whenever setup steps, environment variables, commands, API endpoints, architecture, or developer workflows change.
 - **Rule:** Never record real passwords, secret keys, or database credentials in documentation or tracked source files.
 - **Rule:** Refer to `.agents/crude_modules.md` for the draft list of MVP modules. We MUST decide on which module to build next and iterate on its schema/conventions with the user BEFORE writing any domain-module code. The draft list is not final and will change based on active scenarios.
+- **Rule:** User-approved requirements and project Figma designs are authoritative. Competitor websites, screenshots, and documents are reference material only for understanding industry terminology and common data; do not copy or treat their layout, content hierarchy, naming, or behavior as the final design unless the user explicitly approves it.
 
 ## 1. Tech Stack
 - **Framework:** Laravel 13.x (PHP 8.4)
@@ -41,6 +42,10 @@ This file defines the project-specific rules, style guidelines, and conventions 
 - API keys must be supplied through environment configuration, support rotation, and never be committed. HTTPS and abuse prevention remain required.
 - Controllers should be grouped into subfolders module-wise under `app/Http/Controllers/Api/` (e.g. `app/Http/Controllers/Api/V1/Catalog/`).
 - Wrap all model/collection responses in standard API Resources (`JsonResource`).
+- Maintain an OpenAPI 3.1 specification and Swagger UI for every API module. API documentation is part of the endpoint implementation, not a later optional task.
+- Every endpoint change must update its OpenAPI documentation in the same change, including the method/path, `X-API-Key` security requirement, path/query parameters, request schema, response envelope, pagination metadata where applicable, status codes, validation errors, and realistic examples.
+- Keep reusable success, error, pagination, and security schemas centralized in the OpenAPI components section. Validate the generated or authored OpenAPI document before considering an API task complete.
+- Swagger UI should be available for development and staging. Production exposure must be explicitly enabled and protected; never embed a real API key in the specification or documentation UI.
 - Standardize response envelope:
   - Success responses: `{ "success": true, "data": ..., "message": null }`
   - Error responses: `{ "success": false, "message": "Short error title/summary", "errors": ... }`

@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Middleware\EnsureApiKeyIsValid;
+use App\Http\Middleware\EnsureOpenApiDocsAreAccessible;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -22,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'api.key' => EnsureApiKeyIsValid::class,
+            'openapi.docs' => EnsureOpenApiDocsAreAccessible::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
@@ -86,6 +89,16 @@ return Application::configure(basePath: dirname(__DIR__))
                     'message' => 'Unauthorized.',
                     'errors' => null,
                 ], 403);
+            }
+        });
+
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/*') || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Too many requests.',
+                    'errors' => null,
+                ], 429, $e->getHeaders());
             }
         });
 

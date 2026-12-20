@@ -1,0 +1,1225 @@
+openapi: 3.1.0
+info:
+  title: Agro Pharma API
+  version: 1.0.0
+  description: |
+    Version 1 API for service health and the published Agro Pharma product catalog.
+    Every operation requires an API key in the `X-API-Key` request header.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /api/v1
+    description: Current application host
+tags:
+  - name: System
+    description: Service availability information.
+  - name: Catalog
+    description: Published product catalog filters, listings, and product details.
+security:
+  - ApiKeyAuth: []
+paths:
+  /status:
+    get:
+      operationId: getSystemStatus
+      tags:
+        - System
+      summary: Get API service status
+      description: Returns the current service status and server timestamp.
+      responses:
+        '200':
+          description: The API service is available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+              example:
+                data:
+                  service: agro-pharma-backend
+                  status: ok
+                  timestamp: '2026-12-15T10:30:00+00:00'
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /catalog/filters:
+    get:
+      operationId: getCatalogFilters
+      tags:
+        - Catalog
+      summary: Get catalog filters
+      description: |
+        Returns active categories grouped by catalog type and distinct Crop Section
+        crop options used by published Brand Products. Every category group is
+        present, even when it contains no categories.
+      responses:
+        '200':
+          description: Active catalog filter options.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogFiltersResponse'
+              example:
+                data:
+                  categories:
+                    brand_products:
+                      - id: 1
+                        catalog_group: brand_products
+                        name: Herbicides
+                        slug: herbicides
+                        description: Crop-protection herbicide products.
+                    technical_grade:
+                      - id: 7
+                        catalog_group: technical_grade
+                        name: Insecticides
+                        slug: insecticides
+                        description: null
+                    bulk_products: []
+                    exports: []
+                  crops:
+                    - name: Rice
+                      slug: rice
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /catalog/brand-products:
+    get:
+      operationId: listBrandProducts
+      tags:
+        - Catalog
+      summary: List brand products
+      description: |
+        Returns published brand products. Category and crop filters use exact slugs;
+        unknown slugs produce an empty page. Relevance order uses the configured
+        sort order followed by product name and identifier.
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Category'
+        - $ref: '#/components/parameters/Crop'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/BrandProductsPerPage'
+      responses:
+        '200':
+          description: A page of published brand products.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandProductPageResponse'
+              example:
+                data:
+                  - id: 42
+                    name: Agro Shield 50 WP
+                    slug: agro-shield-50-wp
+                    thumbnail_url: https://api.example.com/storage/catalog/agro-shield.webp
+                    short_description: Broad-spectrum crop protection for rice and wheat.
+                    formulation: 50% WP
+                    pack_sizes:
+                      - 100 g
+                      - 500 g
+                    registration_no: CIR-123456
+                    category:
+                      id: 1
+                      catalog_group: brand_products
+                      name: Fungicides
+                      slug: fungicides
+                      description: Products for managing fungal crop diseases.
+                links:
+                  first: https://api.example.com/api/v1/catalog/brand-products?page=1
+                  last: https://api.example.com/api/v1/catalog/brand-products?page=3
+                  prev: null
+                  next: https://api.example.com/api/v1/catalog/brand-products?page=2
+                meta:
+                  current_page: 1
+                  from: 1
+                  last_page: 3
+                  links:
+                    - url: null
+                      label: '&laquo; Previous'
+                      active: false
+                    - url: https://api.example.com/api/v1/catalog/brand-products?page=1
+                      label: '1'
+                      active: true
+                    - url: https://api.example.com/api/v1/catalog/brand-products?page=2
+                      label: 'Next &raquo;'
+                      active: false
+                  path: https://api.example.com/api/v1/catalog/brand-products
+                  per_page: 6
+                  to: 6
+                  total: 14
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /catalog/brand-products/{slug}:
+    get:
+      operationId: getBrandProduct
+      tags:
+        - Catalog
+      summary: Get a brand product
+      description: |
+        Returns one published brand product with composition, highlights, sanitized
+        content sections, flat Crop Sections, and up to four randomly selected
+        published products from the same category.
+      parameters:
+        - $ref: '#/components/parameters/ProductSlug'
+      responses:
+        '200':
+          description: The published brand product.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandProductDetailResponse'
+              example:
+                data:
+                  id: 42
+                  name: Agro Shield 50 WP
+                  slug: agro-shield-50-wp
+                  thumbnail_url: https://api.example.com/storage/catalog/agro-shield.webp
+                  msds_url: https://api.example.com/storage/catalog/msds/agro-shield.pdf
+                  short_description: Broad-spectrum crop protection for rice and wheat.
+                  formulation: 50% WP
+                  pack_sizes:
+                    - 100 g
+                    - 500 g
+                  registration_no: CIR-123456
+                  meta_title: Agro Shield 50 WP Fungicide
+                  meta_description: Product information and crop sections for Agro Shield.
+                  category:
+                    id: 1
+                    catalog_group: brand_products
+                    name: Fungicides
+                    slug: fungicides
+                    description: Products for managing fungal crop diseases.
+                  active_ingredients:
+                    - id: 8
+                      name: Carbendazim
+                      concentration: 50% w/w
+                  highlights:
+                    - id: 16
+                      type: feature
+                      title: Broad-spectrum action
+                      description: Supports management of multiple fungal diseases.
+                  content_sections:
+                    - id: 21
+                      heading: Application guidance
+                      content: '<p>Apply at the first sign of disease and follow the approved label.</p>'
+                  crop_sections:
+                    - id: 31
+                      crop_name: Rice
+                      crop_slug: rice
+                      disease: Blast and sheath blight
+                      formulation: 50% WP
+                      dilution: 200 L water/acre
+                      phi: 21 days
+                  related_products: []
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /catalog/technical-grade:
+    get:
+      operationId: listTechnicalGradeProducts
+      tags:
+        - Catalog
+      summary: List technical-grade products
+      description: Returns published technical-grade products, optionally filtered by search text and category slug.
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Category'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/TablePerPage'
+      responses:
+        '200':
+          description: A page of published technical-grade products.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TechnicalGradePageResponse'
+              example:
+                data:
+                  - id: 5
+                    name: Imidacloprid Technical
+                    class_name: Neonicotinoid insecticide
+                    cas_number: 138261-41-3
+                    category:
+                      id: 7
+                      catalog_group: technical_grade
+                      name: Insecticides
+                      slug: insecticides
+                      description: null
+                links:
+                  first: https://api.example.com/api/v1/catalog/technical-grade?page=1
+                  last: https://api.example.com/api/v1/catalog/technical-grade?page=1
+                  prev: null
+                  next: null
+                meta:
+                  current_page: 1
+                  from: 1
+                  last_page: 1
+                  links:
+                    - url: null
+                      label: '&laquo; Previous'
+                      active: false
+                    - url: https://api.example.com/api/v1/catalog/technical-grade?page=1
+                      label: '1'
+                      active: true
+                    - url: null
+                      label: 'Next &raquo;'
+                      active: false
+                  path: https://api.example.com/api/v1/catalog/technical-grade
+                  per_page: 15
+                  to: 1
+                  total: 1
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /catalog/bulk-products:
+    get:
+      operationId: listBulkProducts
+      tags:
+        - Catalog
+      summary: List bulk products
+      description: Returns published bulk products, optionally filtered by search text and category slug.
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Category'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/TablePerPage'
+      responses:
+        '200':
+          description: A page of published bulk products.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkProductPageResponse'
+              example:
+                data:
+                  - id: 11
+                    name: Azoxystrobin 23 SC
+                    class_name: Strobilurin fungicide
+                    formulation: 23% SC
+                    category:
+                      id: 12
+                      catalog_group: bulk_products
+                      name: Fungicides
+                      slug: fungicides
+                      description: Bulk fungicide formulations.
+                links:
+                  first: https://api.example.com/api/v1/catalog/bulk-products?page=1
+                  last: https://api.example.com/api/v1/catalog/bulk-products?page=1
+                  prev: null
+                  next: null
+                meta:
+                  current_page: 1
+                  from: 1
+                  last_page: 1
+                  links:
+                    - url: null
+                      label: '&laquo; Previous'
+                      active: false
+                    - url: https://api.example.com/api/v1/catalog/bulk-products?page=1
+                      label: '1'
+                      active: true
+                    - url: null
+                      label: 'Next &raquo;'
+                      active: false
+                  path: https://api.example.com/api/v1/catalog/bulk-products
+                  per_page: 15
+                  to: 1
+                  total: 1
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /catalog/exports:
+    get:
+      operationId: listExportProducts
+      tags:
+        - Catalog
+      summary: List export products
+      description: Returns published export products, optionally filtered by search text and category slug.
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Category'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/TablePerPage'
+      responses:
+        '200':
+          description: A page of published export products.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportProductPageResponse'
+              example:
+                data:
+                  - id: 18
+                    name: Lambda Export 5 EC
+                    active_ingredient: Lambda-cyhalothrin 5% EC
+                    category:
+                      id: 16
+                      catalog_group: exports
+                      name: Insecticides
+                      slug: insecticides
+                      description: Export-ready insecticide products.
+                links:
+                  first: https://api.example.com/api/v1/catalog/exports?page=1
+                  last: https://api.example.com/api/v1/catalog/exports?page=1
+                  prev: null
+                  next: null
+                meta:
+                  current_page: 1
+                  from: 1
+                  last_page: 1
+                  links:
+                    - url: null
+                      label: '&laquo; Previous'
+                      active: false
+                    - url: https://api.example.com/api/v1/catalog/exports?page=1
+                      label: '1'
+                      active: true
+                    - url: null
+                      label: 'Next &raquo;'
+                      active: false
+                  path: https://api.example.com/api/v1/catalog/exports
+                  per_page: 15
+                  to: 1
+                  total: 1
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Server API key. Enter a configured key in Swagger UI when trying an operation.
+  parameters:
+    Search:
+      name: search
+      in: query
+      required: false
+      description: Case-insensitive free-text search. Leading and trailing whitespace is removed.
+      schema:
+        type: string
+        maxLength: 255
+      example: shield
+    Category:
+      name: category
+      in: query
+      required: false
+      description: Exact category slug within the endpoint's catalog group.
+      schema:
+        type: string
+        maxLength: 255
+      example: fungicides
+    Crop:
+      name: crop
+      in: query
+      required: false
+      description: Exact Crop Section `crop_slug` on a published brand product.
+      schema:
+        type: string
+        maxLength: 255
+      example: rice
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: Product ordering. Relevance uses the backend-managed sort order.
+      schema:
+        type: string
+        enum:
+          - relevance
+          - name_asc
+          - name_desc
+        default: relevance
+      example: name_asc
+    Page:
+      name: page
+      in: query
+      required: false
+      description: One-based result page.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      example: 1
+    BrandProductsPerPage:
+      name: per_page
+      in: query
+      required: false
+      description: Number of brand products returned per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 48
+        default: 6
+      example: 12
+    TablePerPage:
+      name: per_page
+      in: query
+      required: false
+      description: Number of table rows returned per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 15
+      example: 25
+    ProductSlug:
+      name: slug
+      in: path
+      required: true
+      description: Unique slug of a published brand product.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: agro-shield-50-wp
+  responses:
+    Unauthorized:
+      description: The API key is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            message: Unauthenticated.
+            errors: null
+    NotFound:
+      description: The requested published resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            message: Resource not found.
+            errors: null
+    ValidationFailed:
+      description: One or more supplied parameters failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+          example:
+            success: false
+            message: The per page field must not be greater than 48.
+            errors:
+              per_page:
+                - The per page field must not be greater than 48.
+    TooManyRequests:
+      description: The configured API-key request limit has been exceeded.
+      headers:
+        Retry-After:
+          description: Seconds until the client should retry.
+          schema:
+            type: integer
+            minimum: 0
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            message: Too many requests.
+            errors: null
+    InternalServerError:
+      description: An unexpected server error occurred. Production responses omit internal diagnostics.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            message: An unexpected internal error occurred.
+            errors: null
+  schemas:
+    NullableMessage:
+      type:
+        - string
+        - 'null'
+      description: Optional response message; successful resource responses currently return null.
+    ErrorResponse:
+      type: object
+      required:
+        - success
+        - message
+        - errors
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+        errors:
+          description: Validation details or debug diagnostics when enabled; null for stable production errors.
+          type:
+            - object
+            - 'null'
+          additionalProperties: true
+    ValidationErrorResponse:
+      type: object
+      required:
+        - success
+        - message
+        - errors
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    PaginationLinks:
+      type: object
+      required:
+        - first
+        - last
+        - prev
+        - next
+      properties:
+        first:
+          type: string
+          format: uri
+        last:
+          type: string
+          format: uri
+        prev:
+          type:
+            - string
+            - 'null'
+          format: uri
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri
+    PaginationMetaLink:
+      type: object
+      required:
+        - url
+        - label
+        - active
+      properties:
+        url:
+          type:
+            - string
+            - 'null'
+          format: uri
+        label:
+          type: string
+        active:
+          type: boolean
+    PaginationMeta:
+      type: object
+      required:
+        - current_page
+        - from
+        - last_page
+        - links
+        - path
+        - per_page
+        - to
+        - total
+      properties:
+        current_page:
+          type: integer
+          minimum: 1
+        from:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        last_page:
+          type: integer
+          minimum: 1
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaginationMetaLink'
+        path:
+          type: string
+          format: uri
+        per_page:
+          type: integer
+          minimum: 1
+        to:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+    CatalogGroup:
+      type: string
+      enum:
+        - brand_products
+        - technical_grade
+        - bulk_products
+        - exports
+    CatalogCategory:
+      type: object
+      required:
+        - id
+        - catalog_group
+        - name
+        - slug
+        - description
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        catalog_group:
+          $ref: '#/components/schemas/CatalogGroup'
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+    CropOption:
+      type: object
+      required:
+        - name
+        - slug
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+          minLength: 1
+    Status:
+      type: object
+      required:
+        - service
+        - status
+        - timestamp
+      properties:
+        service:
+          type: string
+          const: agro-pharma-backend
+        status:
+          type: string
+          const: ok
+        timestamp:
+          type: string
+          format: date-time
+    StatusResponse:
+      type: object
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/Status'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    CatalogCategoryGroups:
+      type: object
+      required:
+        - brand_products
+        - technical_grade
+        - bulk_products
+        - exports
+      properties:
+        brand_products:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCategory'
+        technical_grade:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCategory'
+        bulk_products:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCategory'
+        exports:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCategory'
+    CatalogFilters:
+      type: object
+      required:
+        - categories
+        - crops
+      properties:
+        categories:
+          $ref: '#/components/schemas/CatalogCategoryGroups'
+        crops:
+          type: array
+          description: Distinct crop names and slugs from Crop Sections belonging to published Brand Products.
+          items:
+            $ref: '#/components/schemas/CropOption'
+    CatalogFiltersResponse:
+      type: object
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/CatalogFilters'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    BrandProductListItem:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - thumbnail_url
+        - short_description
+        - formulation
+        - pack_sizes
+        - registration_no
+        - category
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+        slug:
+          type: string
+        thumbnail_url:
+          type: string
+          format: uri
+        short_description:
+          type:
+            - string
+            - 'null'
+        formulation:
+          type:
+            - string
+            - 'null'
+        pack_sizes:
+          type:
+            - array
+            - 'null'
+          items:
+            type: string
+        registration_no:
+          type:
+            - string
+            - 'null'
+        category:
+          $ref: '#/components/schemas/CatalogCategory'
+    ProductActiveIngredient:
+      type: object
+      required:
+        - id
+        - name
+        - concentration
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+        concentration:
+          type:
+            - string
+            - 'null'
+    ProductHighlight:
+      type: object
+      required:
+        - id
+        - type
+        - title
+        - description
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        type:
+          type: string
+          enum:
+            - feature
+            - advantage
+        title:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+    ProductContentSection:
+      type: object
+      required:
+        - id
+        - heading
+        - content
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        heading:
+          type: string
+        content:
+          type: string
+          description: Sanitized HTML content.
+    ProductCropSection:
+      type: object
+      required:
+        - id
+        - crop_name
+        - crop_slug
+        - disease
+        - formulation
+        - dilution
+        - phi
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        crop_name:
+          type: string
+        crop_slug:
+          type: string
+          minLength: 1
+        disease:
+          type:
+            - string
+            - 'null'
+        formulation:
+          type:
+            - string
+            - 'null'
+        dilution:
+          type:
+            - string
+            - 'null'
+        phi:
+          type:
+            - string
+            - 'null'
+          description: Pre-harvest interval.
+    BrandProductDetail:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - thumbnail_url
+        - msds_url
+        - short_description
+        - formulation
+        - pack_sizes
+        - registration_no
+        - meta_title
+        - meta_description
+        - category
+        - active_ingredients
+        - highlights
+        - content_sections
+        - crop_sections
+        - related_products
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+        slug:
+          type: string
+        thumbnail_url:
+          type: string
+          format: uri
+        msds_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+        short_description:
+          type:
+            - string
+            - 'null'
+        formulation:
+          type:
+            - string
+            - 'null'
+        pack_sizes:
+          type:
+            - array
+            - 'null'
+          items:
+            type: string
+        registration_no:
+          type:
+            - string
+            - 'null'
+        meta_title:
+          type:
+            - string
+            - 'null'
+        meta_description:
+          type:
+            - string
+            - 'null'
+        category:
+          $ref: '#/components/schemas/CatalogCategory'
+        active_ingredients:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductActiveIngredient'
+        highlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductHighlight'
+        content_sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductContentSection'
+        crop_sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductCropSection'
+        related_products:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/BrandProductListItem'
+    BrandProductDetailResponse:
+      type: object
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/BrandProductDetail'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    TechnicalGradeItem:
+      type: object
+      required:
+        - id
+        - name
+        - class_name
+        - cas_number
+        - category
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+        class_name:
+          type:
+            - string
+            - 'null'
+        cas_number:
+          type:
+            - string
+            - 'null'
+        category:
+          $ref: '#/components/schemas/CatalogCategory'
+    BulkProductItem:
+      type: object
+      required:
+        - id
+        - name
+        - class_name
+        - formulation
+        - category
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+        class_name:
+          type:
+            - string
+            - 'null'
+        formulation:
+          type:
+            - string
+            - 'null'
+        category:
+          $ref: '#/components/schemas/CatalogCategory'
+    ExportProductItem:
+      type: object
+      required:
+        - id
+        - name
+        - active_ingredient
+        - category
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+        active_ingredient:
+          type:
+            - string
+            - 'null'
+        category:
+          $ref: '#/components/schemas/CatalogCategory'
+    BrandProductPageResponse:
+      type: object
+      required:
+        - data
+        - links
+        - meta
+        - success
+        - message
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BrandProductListItem'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    TechnicalGradePageResponse:
+      type: object
+      required:
+        - data
+        - links
+        - meta
+        - success
+        - message
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalGradeItem'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    BulkProductPageResponse:
+      type: object
+      required:
+        - data
+        - links
+        - meta
+        - success
+        - message
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkProductItem'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    ExportProductPageResponse:
+      type: object
+      required:
+        - data
+        - links
+        - meta
+        - success
+        - message
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportProductItem'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'

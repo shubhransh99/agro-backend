@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Http\Resources\Api\V1\Catalog;
+
+use App\Http\Resources\ApiResource;
+use Illuminate\Http\Request;
+
+class BulkProductItemResource extends ApiResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'class_name' => $this->class_name,
+            'formulation' => $this->formulation,
+            'category' => CatalogCategoryResource::make($this->category),
+        ];
+    }
+}

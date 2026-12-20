@@ -5,7 +5,29 @@ Laravel and Filament backend for the Agro Pharma OEM platform. This application 
 - A versioned JSON API for the public website and future integrations.
 - A Filament administration panel for managing content, products, inquiries, and other business modules.
 
-The domain modules are still being planned. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for draft module ideas.
+The Product Catalog module is implemented and currently undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
+
+## Current implementation status
+
+Implemented:
+
+- MySQL/MariaDB application baseline with Filament authentication
+- Versioned `/api/v1` API protected by rotatable `X-API-Key` values
+- Shared API response envelopes, exception handling, and per-key rate limiting
+- Product Catalog database schema and applied development migrations
+- Five Product Catalog Filament resources
+- Product-owned Crop Sections managed from each Brand Product row
+- Six public catalog endpoints plus the system status endpoint
+- OpenAPI 3.1 contract and environment-gated Swagger UI
+- Local public-disk uploads for development thumbnails and MSDS files
+
+In progress or deferred:
+
+- Product Catalog user acceptance testing with real content
+- Catalog-specific automated tests
+- Restricted Filament roles and policies beyond the current trusted administrator
+- Production object storage and deployment configuration
+- Remaining OEM, content, inquiry, settings, careers, events, and testimonial modules
 
 ## Technology
 
@@ -105,6 +127,7 @@ Set it in Laravel's `.env`:
 ```dotenv
 API_KEY_HEADER=X-API-Key
 API_KEYS=generated-key
+API_RATE_LIMIT_PER_MINUTE=600
 ```
 
 `API_KEYS` accepts comma-separated values so a new key can be introduced before removing an old key during rotation.
@@ -119,7 +142,7 @@ AGRO_BACKEND_API_KEY=generated-key
 A server-only Next.js request can then attach the key:
 
 ```ts
-const response = await fetch(`${process.env.AGRO_BACKEND_URL}/api/v1/products`, {
+const response = await fetch(`${process.env.AGRO_BACKEND_URL}/api/v1/catalog/brand-products`, {
   headers: {
     Accept: 'application/json',
     'X-API-Key': process.env.AGRO_BACKEND_API_KEY!,
@@ -135,15 +158,23 @@ The access policy is:
 - Public form submissions use the same server key plus Form Request validation, rate limiting, and CAPTCHA or Turnstile where appropriate.
 - Filament continues to use session authentication at `/admin`.
 - Future customer, distributor, or mobile APIs can add Laravel Sanctum bearer tokens separately.
-- The shared key is an access boundary, not a replacement for HTTPS, throttling, bot protection, or network restrictions.
+- The shared key is an access boundary, not a replacement for HTTPS or bot protection. API reads are also limited per configured key; tune `API_RATE_LIMIT_PER_MINUTE` for expected Next.js traffic.
 
 All API routes are versioned under `/api/v1` and split into module files under `routes/api/`.
 
-Current system endpoint:
+Current endpoints:
 
 ```text
 GET /api/v1/status
+GET /api/v1/catalog/filters
+GET /api/v1/catalog/brand-products
+GET /api/v1/catalog/brand-products/{slug}
+GET /api/v1/catalog/technical-grade
+GET /api/v1/catalog/bulk-products
+GET /api/v1/catalog/exports
 ```
+
+Brand Product lists support search, category, and Crop Section `crop_slug` filters, plus sorting and pagination. Filter crop options contain only `name` and `slug`, and are derived from Crop Sections belonging to published products. Brand Product detail returns ordered, flat `crop_sections`. Technical Grade, Bulk Products, and Exports expose their independent table-oriented schemas. Only published records are returned.
 
 Successful resource responses use this envelope:
 
@@ -165,7 +196,60 @@ Errors are rendered globally by `bootstrap/app.php`:
 }
 ```
 
-Expected error statuses include 401, 403, 404, 422, and 500. Production responses hide internal exception details.
+Expected error statuses include 401, 403, 404, 422, 429, and 500. Production responses hide internal exception details.
+
+## OpenAPI and Swagger
+
+The maintained OpenAPI 3.1 contract is stored at `resources/openapi/openapi.yaml`. Validate it with:
+
+```bash
+npm run openapi:lint
+```
+
+To enable Swagger UI locally, set:
+
+```dotenv
+OPENAPI_DOCS_ENABLED=true
+```
+
+Then build the frontend assets and visit `http://localhost:8000/docs/api`:
+
+```bash
+npm run build
+```
+
+The raw specification is available at `/docs/openapi.yaml`. Documentation routes return 404 when disabled. In production, enabling the routes still requires an authenticated Filament/web session.
+
+## Product Catalog administration
+
+The Filament `Product Catalog` navigation group provides management for:
+
+- Brand Products, including composition, highlights, rich technical sections, thumbnail, and MSDS
+- Crop Sections through the `Crop Sections` action on each Brand Product row; the dedicated page supports create, edit, delete, and drag-and-drop ordering
+- Dynamic flat Categories
+- Technical Grade items
+- Bulk Products
+- Export Products
+
+Run pending migrations and ensure the public storage link exists before testing uploads:
+
+```bash
+php artisan migrate
+php artisan storage:link
+```
+
+### Catalog testing workflow
+
+1. Create flat Categories for the required catalog groups.
+2. Create a draft Brand Product and add composition, pack sizes, highlights, and technical content sections.
+3. Use the `Crop Sections` row action to add and reorder product-specific crop details.
+4. Upload a thumbnail and MSDS, then publish the product.
+5. Confirm the product appears in `/api/v1/catalog/brand-products`.
+6. Confirm its detail response contains flat ordered `crop_sections` and a public `msds_url`.
+7. Create and publish Technical Grade, Bulk Product, and Export rows and verify their table endpoints.
+8. Use Swagger UI to check filtering, sorting, pagination, 404 handling, and API-key failures.
+
+Uploads currently use Laravel's local public disk for development. Persistent production object storage and hosting configuration are intentionally deferred.
 
 ## Architecture
 
@@ -175,6 +259,7 @@ app/Http/Resources/         JSON response resources and envelope metadata
 app/Models/                 Eloquent domain models
 app/Services/               Business logic and database workflows
 app/Filament/               Admin resources, pages, and widgets
+resources/openapi/          Maintained OpenAPI 3.1 contract
 routes/api.php               API version and section registration
 routes/api/                  Module-specific API routes
 ```
