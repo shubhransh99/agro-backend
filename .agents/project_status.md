@@ -50,9 +50,12 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - **Status:** 💤 Not Started
 - **Features:** Expo schedules and booth details, blog posts, and case studies.
 
-### 4. B2B Lead Capture / Inquiry System
-- **Status:** 💤 Not Started
-- **Features:** Product-linked inquiries, Filament review workflow, and email notifications.
+### 4. B2B Lead Management
+- **Status:** ✅ Implemented / User Testing In Progress
+- **Features:** Separate `contact_inquiries` and `product_leads` submissions with immutable contact content and direct-transport metadata. Contact statuses are `new`, `in_progress`, `resolved`, and `spam`; product statuses are `new`, `contacted`, `qualified`, `won`, `lost`, and `spam`. Product leads keep a nullable `product_id` with `nullOnDelete` and a durable `product_name_snapshot`. Configurable abuse controls apply limits of 5 submissions per minute and 20 per hour per normalized email, route, and API key, plus a 120-per-minute API-key and route ceiling; the optional `website` field is an empty-only honeypot.
+- **API:** API-key-protected `POST /api/v1/contact-enquiries` and `POST /api/v1/product-leads` return the standard HTTP 201 submission envelope. Product leads accept only published product slugs. No public lead read endpoints or forwarded `X-Client-IP` contract exist.
+- **Filament:** The `Leads` navigation group provides index/review-only `Contact Enquiries` and `Product Leads` resources. Submitted fields are immutable; administrators may edit only status and internal notes.
+- **API Documentation:** Both submission endpoints, exact request validation, success envelopes, and error responses are documented in OpenAPI 3.1 and Swagger UI.
 
 ### 5. Global Site Settings
 - **Status:** 💤 Not Started
@@ -87,10 +90,19 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - Updated catalog crop filtering, published-product filter options, Brand Product detail resources, OpenAPI, and README to the flat Crop Sections contract.
 - Verified the applied schema has no global `crops` or recommendation-image table; transaction-rolled-back smoke testing confirmed Crop Section slug generation, published filter options, and flat detail output.
 
+### 2026-12-19
+- Implemented Lead Management with separate Contact Enquiry and Product Lead submission tables, status workflows, immutable submissions, internal notes, and direct-transport metadata.
+- Added API-key-protected `POST /api/v1/contact-enquiries` and `POST /api/v1/product-leads`; product leads resolve published products and preserve `product_name_snapshot` when the nullable product relation is deleted.
+- Added configurable per-email and API-key submission throttles plus the empty-only `website` honeypot. No public lead read endpoints or forwarded client-IP contract were added.
+- Added index/review-only Contact Enquiries and Product Leads resources under the Filament `Leads` navigation group.
+- Updated OpenAPI 3.1, Swagger coverage, README integration guidance, and repository module documentation.
+- Applied both Lead Management migrations and verified rolled-back HTTP smoke flows for successful contact/product submissions, strict validation, API-key failure, published-product enforcement, throttling, and product snapshot retention after deletion.
+
 ---
 
 ## ⚠️ Known Follow-up Work
 
 - Production deployment and persistent object storage are intentionally deferred; development uploads currently use Laravel's local public disk.
-- Filament currently has one trusted administrator with full catalog access. Add parent-aware Brand Product/Crop Section policies before introducing restricted admin roles.
+- Add CAPTCHA or Turnstile to public Lead Management forms before production; API-key authentication, rate limits, and the honeypot do not replace bot verification.
+- Filament currently has one trusted administrator with full application access. Add resource policies before introducing restricted admin roles.
 - `composer audit --locked` currently reports 108 advisories affecting 22 locked packages. Review and upgrade dependencies as a dedicated task before production deployment.

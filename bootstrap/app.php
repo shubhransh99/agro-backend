@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -26,6 +27,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.key' => EnsureApiKeyIsValid::class,
             'openapi.docs' => EnsureOpenApiDocsAreAccessible::class,
         ]);
+
+        $middleware->prependToPriorityList(
+            ThrottleRequests::class,
+            EnsureApiKeyIsValid::class,
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

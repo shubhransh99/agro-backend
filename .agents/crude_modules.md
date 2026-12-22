@@ -4,19 +4,34 @@ This file contains the initial draft concepts and schema suggestions for all mod
 
 ---
 
-## 1. Contact Inquiries Module
-* **Description:** Public B2B contact form submissions stored in DB and managed via Filament.
-* **Database Fields:**
-  * `name` (String, Required)
-  * `email` (String, Required, Email)
-  * `message` (Text, Required)
-  * `terms_accepted` (Boolean, Required)
-  * `status` (Enum: `new`, `in_progress`, `resolved`, Default: `new`)
-  * `ip_address` (String, Nullable, for spam prevention)
-* **Filament Configuration:**
-  * Group: Leads / Inquiries
-  * Columns: name, email, status (badge), created_at
-  * Actions: View, Edit Status, Delete
+## 1. Lead Management Module (Approved / Implemented)
+* **Description:** API-key-protected public contact and product-specific lead submissions stored for review in Filament. There are no public lead read endpoints.
+
+### A. Contact Enquiries
+* **Table:** `contact_inquiries`
+* **Submission Fields:** `full_name`, `email`, `message`, `terms_accepted`, optional empty `website` honeypot, direct transport metadata, `status`, `internal_notes`, and timestamps.
+* **Statuses:** `new`, `in_progress`, `resolved`, `spam`; default `new`.
+
+### B. Product Leads
+* **Table:** `product_leads`
+* **Submission Fields:** The contact enquiry fields plus the submitted published `product_slug`.
+* **Product Reference:** `product_id` is nullable and uses `nullOnDelete`; `product_name_snapshot` preserves the product name captured at submission time.
+* **Statuses:** `new`, `contacted`, `qualified`, `won`, `lost`, `spam`; default `new`.
+* Product submissions accept only a currently published product slug. An invalid or draft slug fails validation with HTTP 422.
+
+### C. API and Abuse Controls
+* `POST /api/v1/contact-enquiries` creates a general contact enquiry.
+* `POST /api/v1/product-leads` creates a lead for a published Brand Product.
+* Both requests require `full_name` (max 255), an RFC-valid `email` (max 255), `message` (10-5000 characters), and `terms_accepted: true`. Product leads also require `product_slug` (max 255).
+* `website` is an optional honeypot and must be empty when supplied.
+* Successful submissions return HTTP 201 with the standard envelope and `data.id`, `data.status` (`new`), and `data.submitted_at`.
+* Submission limits are configurable at 5 per minute and 20 per hour for each normalized email, route, and API-key combination, plus a 120-per-minute API-key and route ceiling.
+* Client metadata comes only from the direct transport connection. There is no forwarded `X-Client-IP` contract.
+
+### D. Filament Workflow
+* The `Leads` navigation group contains `Contact Enquiries` and `Product Leads` resources.
+* Resources support index and review workflows only. Submission identity, content, product reference, snapshot, and metadata are immutable.
+* Administrators may edit only `status` and `internal_notes`; public deletion or read APIs are not exposed.
 
 ---
 

@@ -3,7 +3,8 @@ info:
   title: Agro Pharma API
   version: 1.0.0
   description: |
-    Version 1 API for service health and the published Agro Pharma product catalog.
+    Version 1 API for service health, the published Agro Pharma product catalog,
+    and public Lead Management submissions.
     Every operation requires an API key in the `X-API-Key` request header.
   license:
     name: MIT
@@ -16,6 +17,8 @@ tags:
     description: Service availability information.
   - name: Catalog
     description: Published product catalog filters, listings, and product details.
+  - name: Leads
+    description: Public contact and published-product lead submissions.
 security:
   - ApiKeyAuth: []
 paths:
@@ -434,6 +437,94 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /contact-enquiries:
+    post:
+      operationId: submitContactInquiry
+      tags:
+        - Leads
+      summary: Submit a contact enquiry
+      description: |
+        Stores a general contact enquiry for Filament review. There is no public
+        endpoint for reading submitted enquiries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInquiryRequest'
+            example:
+              full_name: Priya Sharma
+              email: priya.sharma@example.com
+              message: Please contact me about your contract manufacturing capabilities.
+              terms_accepted: true
+              website: null
+      responses:
+        '201':
+          description: The contact enquiry was submitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadSubmissionResponse'
+              example:
+                data:
+                  id: 101
+                  status: new
+                  submitted_at: '2026-12-19T09:30:00+00:00'
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /product-leads:
+    post:
+      operationId: submitProductLead
+      tags:
+        - Leads
+      summary: Submit a product lead
+      description: |
+        Stores an enquiry for a currently published Brand Product. An unknown or
+        draft product slug fails validation with HTTP 422. There is no public
+        endpoint for reading submitted leads.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductLeadRequest'
+            example:
+              full_name: Priya Sharma
+              email: priya.sharma@example.com
+              message: Please share pricing and availability for this product.
+              terms_accepted: true
+              website: null
+              product_slug: agro-shield-50-wp
+      responses:
+        '201':
+          description: The product lead was submitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadSubmissionResponse'
+              example:
+                data:
+                  id: 205
+                  status: new
+                  submitted_at: '2026-12-19T09:35:00+00:00'
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -625,6 +716,107 @@ components:
             type: array
             items:
               type: string
+    ContactInquiryRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - full_name
+        - email
+        - message
+        - terms_accepted
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          description: Email address accepted by the backend's RFC email validation.
+          maxLength: 255
+        message:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        terms_accepted:
+          type: boolean
+          const: true
+        website:
+          description: Optional honeypot. It must be empty when supplied.
+          type:
+            - string
+            - 'null'
+          maxLength: 0
+    ProductLeadRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - full_name
+        - email
+        - message
+        - terms_accepted
+        - product_slug
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          description: Email address accepted by the backend's RFC email validation.
+          maxLength: 255
+        message:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        terms_accepted:
+          type: boolean
+          const: true
+        website:
+          description: Optional honeypot. It must be empty when supplied.
+          type:
+            - string
+            - 'null'
+          maxLength: 0
+        product_slug:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Unique slug of a currently published Brand Product.
+    LeadSubmission:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - submitted_at
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          const: new
+        submitted_at:
+          type: string
+          format: date-time
+    LeadSubmissionResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/LeadSubmission'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
     PaginationLinks:
       type: object
       required:

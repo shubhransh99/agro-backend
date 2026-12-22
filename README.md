@@ -5,7 +5,7 @@ Laravel and Filament backend for the Agro Pharma OEM platform. This application 
 - A versioned JSON API for the public website and future integrations.
 - A Filament administration panel for managing content, products, inquiries, and other business modules.
 
-The Product Catalog module is implemented and currently undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
+The Product Catalog and Lead Management modules are implemented and undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
 
 ## Current implementation status
 
@@ -18,16 +18,19 @@ Implemented:
 - Five Product Catalog Filament resources
 - Product-owned Crop Sections managed from each Brand Product row
 - Six public catalog endpoints plus the system status endpoint
+- Lead Management contact and published-product submission APIs
+- Filament Lead review resources with separate contact and product workflows
 - OpenAPI 3.1 contract and environment-gated Swagger UI
 - Local public-disk uploads for development thumbnails and MSDS files
 
 In progress or deferred:
 
 - Product Catalog user acceptance testing with real content
+- Lead Management user acceptance testing and production CAPTCHA or Turnstile
 - Catalog-specific automated tests
 - Restricted Filament roles and policies beyond the current trusted administrator
 - Production object storage and deployment configuration
-- Remaining OEM, content, inquiry, settings, careers, events, and testimonial modules
+- Remaining OEM, content, settings, careers, events, and testimonial modules
 
 ## Technology
 
@@ -128,6 +131,9 @@ Set it in Laravel's `.env`:
 API_KEY_HEADER=X-API-Key
 API_KEYS=generated-key
 API_RATE_LIMIT_PER_MINUTE=600
+API_SUBMISSION_PER_MINUTE=5
+API_SUBMISSION_PER_HOUR=20
+API_SUBMISSION_GLOBAL_PER_MINUTE=120
 ```
 
 `API_KEYS` accepts comma-separated values so a new key can be introduced before removing an old key during rotation.
@@ -155,7 +161,7 @@ All `/api/v1` routes fail closed when no server key is configured and return HTT
 The access policy is:
 
 - Public website content needs no end-user login but is fetched through the authenticated Next.js server boundary.
-- Public form submissions use the same server key plus Form Request validation, rate limiting, and CAPTCHA or Turnstile where appropriate.
+- Public form submissions use the same server key plus Form Request validation, dedicated submission rate limits, and an empty-only honeypot. Add CAPTCHA or Turnstile before production.
 - Filament continues to use session authentication at `/admin`.
 - Future customer, distributor, or mobile APIs can add Laravel Sanctum bearer tokens separately.
 - The shared key is an access boundary, not a replacement for HTTPS or bot protection. API reads are also limited per configured key; tune `API_RATE_LIMIT_PER_MINUTE` for expected Next.js traffic.
@@ -172,9 +178,58 @@ GET /api/v1/catalog/brand-products/{slug}
 GET /api/v1/catalog/technical-grade
 GET /api/v1/catalog/bulk-products
 GET /api/v1/catalog/exports
+POST /api/v1/contact-enquiries
+POST /api/v1/product-leads
 ```
 
 Brand Product lists support search, category, and Crop Section `crop_slug` filters, plus sorting and pagination. Filter crop options contain only `name` and `slug`, and are derived from Crop Sections belonging to published products. Brand Product detail returns ordered, flat `crop_sections`. Technical Grade, Bulk Products, and Exports expose their independent table-oriented schemas. Only published records are returned.
+
+## Lead Management API
+
+The Next.js `/contact-us` page submits a general enquiry to `POST /api/v1/contact-enquiries`. When the page is opened as `/contact-us?product=agro-shield-50-wp`, Next.js includes that slug and submits to `POST /api/v1/product-leads`. Both calls must run through server-only Next.js code so the API key remains private.
+
+General contact request:
+
+```json
+{
+  "full_name": "Priya Sharma",
+  "email": "priya.sharma@example.com",
+  "message": "Please contact me about your contract manufacturing capabilities.",
+  "terms_accepted": true,
+  "website": ""
+}
+```
+
+Product lead request:
+
+```json
+{
+  "full_name": "Priya Sharma",
+  "email": "priya.sharma@example.com",
+  "message": "Please share pricing and availability for this product.",
+  "terms_accepted": true,
+  "website": "",
+  "product_slug": "agro-shield-50-wp"
+}
+```
+
+`full_name` and `email` accept at most 255 characters, `email` must be RFC-valid, and `message` must contain 10-5000 characters. `terms_accepted` must be `true`. The optional `website` honeypot must be empty. Product leads require a published product slug; unknown and draft slugs return HTTP 422.
+
+A successful submission returns HTTP 201:
+
+```json
+{
+  "data": {
+    "id": 205,
+    "status": "new",
+    "submitted_at": "2026-12-19T09:35:00+00:00"
+  },
+  "success": true,
+  "message": null
+}
+```
+
+Configured submission limits are 5 per minute and 20 per hour for each normalized email, route, and API-key combination, plus 120 per minute for each API-key and route. Client metadata uses the direct transport connection only; callers must not send or depend on `X-Client-IP`. CAPTCHA or Turnstile remains required before production. No public `GET` endpoints expose contact enquiries or product leads.
 
 Successful resource responses use this envelope:
 
@@ -248,6 +303,24 @@ php artisan storage:link
 6. Confirm its detail response contains flat ordered `crop_sections` and a public `msds_url`.
 7. Create and publish Technical Grade, Bulk Product, and Export rows and verify their table endpoints.
 8. Use Swagger UI to check filtering, sorting, pagination, 404 handling, and API-key failures.
+
+## Lead Management administration
+
+The Filament `Leads` navigation group contains `Contact Enquiries` and `Product Leads`. Both resources are index/review only: submitted names, email addresses, messages, consent, product references, snapshots, and transport metadata remain immutable. Administrators may update only `status` and `internal_notes`.
+
+Contact Enquiries use `new`, `in_progress`, `resolved`, and `spam`. Product Leads use `new`, `contacted`, `qualified`, `won`, `lost`, and `spam`. If a linked product is later deleted, `product_id` becomes null while `product_name_snapshot` preserves the submitted product context.
+
+### Lead Management UAT checklist
+
+1. Confirm the applied Lead Management migrations and verify both Filament resources open under `Leads`.
+2. Submit `/contact-us` with valid data and confirm HTTP 201, status `new`, and a matching Contact Enquiry row.
+3. Submit `/contact-us?product=slug` for a published product and confirm the relation and `product_name_snapshot` are stored.
+4. Confirm unknown and draft product slugs, invalid email, short messages, unaccepted terms, and a populated `website` field return HTTP 422.
+5. Confirm there are no public lead `GET` endpoints and that missing or invalid API keys return HTTP 401.
+6. Confirm repeated submissions trigger the per-email minute/hour limits and the API-key route ceiling with HTTP 429.
+7. Review both lead types in Filament, update only status and internal notes, and confirm submitted fields cannot be changed.
+8. Confirm direct transport metadata is recorded without trusting a caller-supplied `X-Client-IP` value.
+9. Add and verify CAPTCHA or Turnstile before production release.
 
 Uploads currently use Laravel's local public disk for development. Persistent production object storage and hosting configuration are intentionally deferred.
 
