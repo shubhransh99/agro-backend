@@ -58,8 +58,18 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - **API Documentation:** Both submission endpoints, exact request validation, success envelopes, and error responses are documented in OpenAPI 3.1 and Swagger UI.
 
 ### 5. Global Site Settings
-- **Status:** 💤 Not Started
-- **Features:** Contact details, company logo, and SEO configuration.
+- **Status:** ✅ Implemented / User Testing In Progress
+- **Features:** Singleton branding, contact, footer, social links, and global SEO fallback values. Local public-disk uploads cover the header logo, footer logo, favicon, and default Open Graph image. Backend navigation, generic pages, and live chat are outside this module; Next.js retains static navigation, page structure, and decorative assets. Page-specific SEO stays in Next.js, Product Catalog retains its current SEO, and News/Blog SEO is deferred to that module.
+- **API:** API-key-protected `GET /api/v1/site-settings` uses the read throttle and returns the nested standard envelope. The required singleton is not recreated at read time, so a missing row returns HTTP 404.
+- **Filament:** `Settings > Global Site Settings` is a direct singleton page with the approved fields and uploads; it has no generic list/create/delete workflow.
+- **API Documentation:** The exact response schema, success example, inherited API-key security, and 401/404/429/500 responses are documented in OpenAPI 3.1 and Swagger UI.
+
+### 6. Newsletter Subscriptions
+- **Status:** ✅ Implemented / User Testing In Progress
+- **Features:** Unique normalized subscriptions with subscribed/unsubscribed state, recorded consent, footer source, subscription lifecycle timestamps, and direct-transport metadata. New subscriptions, unchanged already-subscribed addresses, and reactivations are idempotent from the caller's perspective.
+- **API:** API-key-protected `POST /api/v1/newsletter-subscriptions` uses strict validation, the empty-only honeypot, and existing submission throttles. Every accepted outcome returns HTTP 200 with constant `data.status: accepted`. There is no public read or unsubscribe endpoint.
+- **Filament:** `Leads > Newsletter Subscriptions` is index/review only; all submitted and metadata fields are read-only, and only `status` is editable.
+- **API Documentation:** The strict request, constant response, success example, inherited API-key security, and 401/422/429/500 responses are documented in OpenAPI 3.1 and Swagger UI.
 
 ---
 
@@ -97,6 +107,14 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - Added index/review-only Contact Enquiries and Product Leads resources under the Filament `Leads` navigation group.
 - Updated OpenAPI 3.1, Swagger coverage, README integration guidance, and repository module documentation.
 - Applied both Lead Management migrations and verified rolled-back HTTP smoke flows for successful contact/product submissions, strict validation, API-key failure, published-product enforcement, throttling, and product snapshot retention after deletion.
+
+### 2026-12-20
+- Implemented the Global Site Settings singleton with nested public API output and the direct `Settings > Global Site Settings` Filament page for approved branding, contact, footer, social, and global SEO fallback fields.
+- Implemented idempotent Newsletter Subscriptions with strict consent and honeypot validation, existing submission throttles, direct-transport metadata, reactivation, and a constant accepted HTTP 200 response.
+- Added the index/review-only `Leads > Newsletter Subscriptions` Filament resource; only subscription status is editable.
+- Added OpenAPI 3.1 coverage for `GET /api/v1/site-settings` and `POST /api/v1/newsletter-subscriptions`, including exact schemas, examples, security inheritance, and expected statuses.
+- Updated the README and module documentation with frontend ownership boundaries: no backend navigation, generic pages, or live chat; page-specific SEO stays in Next.js, Product SEO remains unchanged, and News/Blog SEO is deferred.
+- Both migrations were applied successfully. Rolled-back smoke testing verified singleton reads/enforcement, settings file replacement cleanup, strict newsletter validation, identical first/repeat/reactivation responses, unchanged duplicate metadata, lifecycle timestamps, direct metadata refresh, and API-key failure.
 
 ---
 

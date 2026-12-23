@@ -72,12 +72,13 @@ Divided into 3 tables:
 
 ## 3. Blog System & Newsletter Subscriptions
 
-### A. Newsletter Subscriptions
-* **Fields:**
-  * `email` (String, Required, Unique)
-  * `status` (Enum: `subscribed`, `unsubscribed`, Default: `subscribed`)
-  * `subscribed_at` (Timestamp, Default: now)
-* **Filament Polish:** Export CSV action to sync with newsletter services.
+### A. Newsletter Subscriptions (Approved / Implemented)
+* **Table:** `newsletter_subscriptions`.
+* **Fields:** Unique normalized `email`; `status` (`subscribed` or `unsubscribed`, default `subscribed`); required `terms_accepted`; source fixed to `footer`; `subscribed_at`; nullable `unsubscribed_at`; direct-transport `ip_address` and `user_agent`; timestamps.
+* **API:** API-key-protected `POST /api/v1/newsletter-subscriptions` uses the submission throttle. The strict request accepts only RFC-valid `email` (max 255), literal `terms_accepted: true`, and optional empty-only `website`; additional fields return HTTP 422.
+* **Idempotence:** A new address is created, an already-subscribed address remains unchanged, and an unsubscribed address is reactivated with refreshed consent, source, subscription time, and direct-transport metadata. All three outcomes return HTTP 200 with the same standard envelope and constant `data.status: accepted`, so the response does not reveal prior subscription state.
+* **Boundaries:** There is no public read or unsubscribe endpoint. Metadata comes only from the direct transport connection; no forwarded client-IP contract exists.
+* **Filament:** `Leads > Newsletter Subscriptions` is index/review only. Email, consent, source, timestamps, and transport metadata are read-only; administrators may edit only `status`. There is no create, delete, or CSV export workflow.
 
 ### B. Blog Categories (Master)
 * **Fields:**
@@ -272,3 +273,16 @@ This module has four fixed catalog groups. Their categories are dynamic and flat
   * `sort_order` (Integer, Default: 0, for drag-and-drop table reordering)
   * `is_featured` (Boolean, Default: false)
   * `is_active` (Boolean, Default: true)
+
+---
+
+## 7. Global Site Settings (Approved / Implemented)
+* **Scope:** A required singleton stores shared public-site branding, contact details, footer content, social links, and default SEO fallback values.
+* **Branding:** Nullable `site_name`, header logo, footer logo, and favicon; required string `logo_link` with `/` as the initial value.
+* **Contact & Footer:** Nullable email, phone, WhatsApp number, address, footer description, and copyright text.
+* **Social Links:** Nullable Facebook, Instagram, LinkedIn, and YouTube URLs.
+* **SEO Defaults:** Nullable default title, description, and Open Graph image. These are global fallbacks only. Next.js continues to own page-specific SEO, Product Catalog keeps its current product SEO fields, and News/Blog SEO will be designed with that module later.
+* **API:** API-key-protected `GET /api/v1/site-settings` uses the read throttle and returns nested `branding`, `contact`, `footer`, `social_links`, and `seo_defaults` data in the standard envelope. A missing singleton returns HTTP 404; the public API has no write endpoint.
+* **Filament:** `Settings > Global Site Settings` opens the singleton directly. The approved fields and image uploads are managed on that page; there are no generic list/create/delete pages.
+* **Frontend Boundary:** Backend-managed navigation, generic pages, and live chat are explicitly excluded. Next.js owns static navigation, page structure, and static decorative assets.
+* **Storage:** Uploads use Laravel's local public disk for the current environment. Persistent production object storage and deployment configuration remain deferred.

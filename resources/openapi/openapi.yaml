@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     Version 1 API for service health, the published Agro Pharma product catalog,
-    and public Lead Management submissions.
+    public Lead Management and Newsletter submissions, and global site settings.
     Every operation requires an API key in the `X-API-Key` request header.
   license:
     name: MIT
@@ -19,6 +19,10 @@ tags:
     description: Published product catalog filters, listings, and product details.
   - name: Leads
     description: Public contact and published-product lead submissions.
+  - name: Newsletter
+    description: Public newsletter subscription submissions.
+  - name: Site Settings
+    description: Public global branding, contact, footer, social-link, and default SEO settings.
 security:
   - ApiKeyAuth: []
 paths:
@@ -437,6 +441,100 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /site-settings:
+    get:
+      operationId: getSiteSettings
+      tags:
+        - Site Settings
+      summary: Get global site settings
+      description: |
+        Returns the singleton branding, contact, footer, social-link, and default
+        SEO settings used by the public website. Page-specific SEO remains owned
+        by Next.js; these SEO values are fallbacks only.
+      responses:
+        '200':
+          description: The global site settings singleton.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteSettingsResponse'
+              example:
+                data:
+                  branding:
+                    site_name: Agro Pharma
+                    header_logo_url: https://backend.example.com/storage/site-settings/header-logo.webp
+                    footer_logo_url: https://backend.example.com/storage/site-settings/footer-logo.webp
+                    logo_link: /
+                    favicon_url: https://backend.example.com/storage/site-settings/favicon.png
+                  contact:
+                    email: info@example.com
+                    phone: '+91 755 555 0100'
+                    whatsapp_number: '+91 755 555 0100'
+                    address: Bhopal, Madhya Pradesh, India
+                  footer:
+                    description: Crop protection and contract manufacturing solutions.
+                    copyright_text: © 2026 Agro Pharma. All rights reserved.
+                  social_links:
+                    facebook: https://www.facebook.com/agropharma
+                    instagram: https://www.instagram.com/agropharma
+                    linkedin: https://www.linkedin.com/company/agropharma
+                    youtube: null
+                  seo_defaults:
+                    title: Agro Pharma | Crop Protection Solutions
+                    description: Agrochemical products and contract manufacturing services.
+                    og_image_url: https://backend.example.com/storage/site-settings/default-og.webp
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /newsletter-subscriptions:
+    post:
+      operationId: subscribeToNewsletter
+      tags:
+        - Newsletter
+      summary: Subscribe to the newsletter
+      description: |
+        Creates a subscription, accepts an already-subscribed address without
+        changing it, or reactivates an unsubscribed address. Every successful
+        outcome returns the same HTTP 200 response. There is no public read or
+        unsubscribe endpoint. Client metadata comes only from the direct
+        transport connection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsletterSubscriptionRequest'
+            example:
+              email: priya.sharma@example.com
+              terms_accepted: true
+              website: ''
+      responses:
+        '200':
+          description: The newsletter subscription was accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsletterSubscriptionResponse'
+              example:
+                data:
+                  status: accepted
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /contact-enquiries:
     post:
       operationId: submitContactInquiry
@@ -627,7 +725,7 @@ components:
             message: Unauthenticated.
             errors: null
     NotFound:
-      description: The requested published resource does not exist.
+      description: The requested resource or required singleton does not exist.
       content:
         application/json:
           schema:
@@ -716,6 +814,210 @@ components:
             type: array
             items:
               type: string
+    SiteSettingsBranding:
+      type: object
+      additionalProperties: false
+      required:
+        - site_name
+        - header_logo_url
+        - footer_logo_url
+        - logo_link
+        - favicon_url
+      properties:
+        site_name:
+          type:
+            - string
+            - 'null'
+        header_logo_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+        footer_logo_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+        logo_link:
+          type: string
+          maxLength: 2048
+          description: Site-relative path beginning with `/` (but not `//`) or an absolute HTTP(S) URL used when a visitor selects a site logo.
+        favicon_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+    SiteSettingsContact:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - phone
+        - whatsapp_number
+        - address
+      properties:
+        email:
+          type:
+            - string
+            - 'null'
+          format: email
+        phone:
+          type:
+            - string
+            - 'null'
+        whatsapp_number:
+          type:
+            - string
+            - 'null'
+        address:
+          type:
+            - string
+            - 'null'
+    SiteSettingsFooter:
+      type: object
+      additionalProperties: false
+      required:
+        - description
+        - copyright_text
+      properties:
+        description:
+          type:
+            - string
+            - 'null'
+        copyright_text:
+          type:
+            - string
+            - 'null'
+    SiteSettingsSocialLinks:
+      type: object
+      additionalProperties: false
+      required:
+        - facebook
+        - instagram
+        - linkedin
+        - youtube
+      properties:
+        facebook:
+          type:
+            - string
+            - 'null'
+          format: uri
+        instagram:
+          type:
+            - string
+            - 'null'
+          format: uri
+        linkedin:
+          type:
+            - string
+            - 'null'
+          format: uri
+        youtube:
+          type:
+            - string
+            - 'null'
+          format: uri
+    SiteSettingsSeoDefaults:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - description
+        - og_image_url
+      properties:
+        title:
+          type:
+            - string
+            - 'null'
+        description:
+          type:
+            - string
+            - 'null'
+        og_image_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+    SiteSettings:
+      type: object
+      additionalProperties: false
+      required:
+        - branding
+        - contact
+        - footer
+        - social_links
+        - seo_defaults
+      properties:
+        branding:
+          $ref: '#/components/schemas/SiteSettingsBranding'
+        contact:
+          $ref: '#/components/schemas/SiteSettingsContact'
+        footer:
+          $ref: '#/components/schemas/SiteSettingsFooter'
+        social_links:
+          $ref: '#/components/schemas/SiteSettingsSocialLinks'
+        seo_defaults:
+          $ref: '#/components/schemas/SiteSettingsSeoDefaults'
+    SiteSettingsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/SiteSettings'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    NewsletterSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - terms_accepted
+      properties:
+        email:
+          type: string
+          format: email
+          description: Email address accepted by the backend's RFC email validation.
+          maxLength: 255
+        terms_accepted:
+          type: boolean
+          const: true
+        website:
+          description: Optional honeypot. It must be empty when supplied.
+          type:
+            - string
+            - 'null'
+          maxLength: 0
+    NewsletterSubscription:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          const: accepted
+    NewsletterSubscriptionResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/NewsletterSubscription'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
     ContactInquiryRequest:
       type: object
       additionalProperties: false

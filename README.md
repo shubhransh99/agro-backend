@@ -5,7 +5,7 @@ Laravel and Filament backend for the Agro Pharma OEM platform. This application 
 - A versioned JSON API for the public website and future integrations.
 - A Filament administration panel for managing content, products, inquiries, and other business modules.
 
-The Product Catalog and Lead Management modules are implemented and undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
+The Product Catalog, Lead Management, Global Site Settings, and Newsletter Subscriptions modules are implemented and undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
 
 ## Current implementation status
 
@@ -20,17 +20,20 @@ Implemented:
 - Six public catalog endpoints plus the system status endpoint
 - Lead Management contact and published-product submission APIs
 - Filament Lead review resources with separate contact and product workflows
+- Global Site Settings singleton read API and direct Filament settings page
+- Idempotent Newsletter Subscription API and index/review-only Filament resource
 - OpenAPI 3.1 contract and environment-gated Swagger UI
-- Local public-disk uploads for development thumbnails and MSDS files
+- Local public-disk uploads for development catalog and site-settings files
 
 In progress or deferred:
 
 - Product Catalog user acceptance testing with real content
 - Lead Management user acceptance testing and production CAPTCHA or Turnstile
+- Global Site Settings and Newsletter Subscriptions user acceptance testing
 - Catalog-specific automated tests
 - Restricted Filament roles and policies beyond the current trusted administrator
 - Production object storage and deployment configuration
-- Remaining OEM, content, settings, careers, events, and testimonial modules
+- Remaining OEM, content, careers, events, and testimonial modules
 
 ## Technology
 
@@ -178,11 +181,58 @@ GET /api/v1/catalog/brand-products/{slug}
 GET /api/v1/catalog/technical-grade
 GET /api/v1/catalog/bulk-products
 GET /api/v1/catalog/exports
+GET /api/v1/site-settings
 POST /api/v1/contact-enquiries
 POST /api/v1/product-leads
+POST /api/v1/newsletter-subscriptions
 ```
 
 Brand Product lists support search, category, and Crop Section `crop_slug` filters, plus sorting and pagination. Filter crop options contain only `name` and `slug`, and are derived from Crop Sections belonging to published products. Brand Product detail returns ordered, flat `crop_sections`. Technical Grade, Bulk Products, and Exports expose their independent table-oriented schemas. Only published records are returned.
+
+## Global Site Settings
+
+The server-only Next.js layer reads shared site data from `GET /api/v1/site-settings`. The endpoint requires `X-API-Key`, uses the read throttle, and returns HTTP 404 if the required singleton row is missing. A successful HTTP 200 response uses this shape:
+
+```json
+{
+  "data": {
+    "branding": {
+      "site_name": "Agro Pharma",
+      "header_logo_url": "https://backend.example.com/storage/site-settings/header-logo.webp",
+      "footer_logo_url": "https://backend.example.com/storage/site-settings/footer-logo.webp",
+      "logo_link": "/",
+      "favicon_url": "https://backend.example.com/storage/site-settings/favicon.png"
+    },
+    "contact": {
+      "email": "info@example.com",
+      "phone": "+91 755 555 0100",
+      "whatsapp_number": "+91 755 555 0100",
+      "address": "Bhopal, Madhya Pradesh, India"
+    },
+    "footer": {
+      "description": "Crop protection and contract manufacturing solutions.",
+      "copyright_text": "© 2026 Agro Pharma. All rights reserved."
+    },
+    "social_links": {
+      "facebook": "https://www.facebook.com/agropharma",
+      "instagram": "https://www.instagram.com/agropharma",
+      "linkedin": "https://www.linkedin.com/company/agropharma",
+      "youtube": null
+    },
+    "seo_defaults": {
+      "title": "Agro Pharma | Crop Protection Solutions",
+      "description": "Agrochemical products and contract manufacturing services.",
+      "og_image_url": "https://backend.example.com/storage/site-settings/default-og.webp"
+    }
+  },
+  "success": true,
+  "message": null
+}
+```
+
+Every leaf value may be `null` except `branding.logo_link`, which is always a string. Administrators manage the approved values and uploads from the direct `Settings > Global Site Settings` Filament page. The singleton has no generic list, create, or delete pages, and there is no public write endpoint.
+
+Global SEO values are fallbacks only. Next.js owns page-specific SEO, static navigation, generic page structure, and static decorative assets. Products retain their current backend SEO fields. News/Blog SEO will be designed when that module is implemented. Backend-managed navigation, generic pages, and live chat are not in scope.
 
 ## Lead Management API
 
@@ -230,6 +280,34 @@ A successful submission returns HTTP 201:
 ```
 
 Configured submission limits are 5 per minute and 20 per hour for each normalized email, route, and API-key combination, plus 120 per minute for each API-key and route. Client metadata uses the direct transport connection only; callers must not send or depend on `X-Client-IP`. CAPTCHA or Turnstile remains required before production. No public `GET` endpoints expose contact enquiries or product leads.
+
+## Newsletter Subscriptions API
+
+The footer newsletter form submits through server-only Next.js code to `POST /api/v1/newsletter-subscriptions`. The request requires the private `X-API-Key` and uses the existing submission throttle. Only these fields are accepted:
+
+```json
+{
+  "email": "priya.sharma@example.com",
+  "terms_accepted": true,
+  "website": ""
+}
+```
+
+`email` is required, normalized, RFC-valid, and limited to 255 characters. `terms_accepted` must be the literal value `true`. Optional `website` is an empty-only honeypot. Any additional field, invalid email, unaccepted terms, or populated honeypot returns HTTP 422.
+
+A new address is created. Repeating an already-subscribed address leaves the existing row unchanged. Submitting an unsubscribed address reactivates it, records fresh consent and direct-transport metadata, resets the subscription timestamp, and clears the unsubscribe timestamp. All three accepted outcomes are deliberately indistinguishable and return HTTP 200:
+
+```json
+{
+  "data": {
+    "status": "accepted"
+  },
+  "success": true,
+  "message": null
+}
+```
+
+The endpoint records only direct transport IP and user-agent metadata; callers must not send or depend on forwarded client-IP headers. There is no public newsletter `GET` or unsubscribe endpoint. Filament provides `Leads > Newsletter Subscriptions` for index/review only. Email, consent, source, timestamps, and transport metadata are read-only; administrators may edit only `status`.
 
 Successful resource responses use this envelope:
 
@@ -322,7 +400,30 @@ Contact Enquiries use `new`, `in_progress`, `resolved`, and `spam`. Product Lead
 8. Confirm direct transport metadata is recorded without trusting a caller-supplied `X-Client-IP` value.
 9. Add and verify CAPTCHA or Turnstile before production release.
 
-Uploads currently use Laravel's local public disk for development. Persistent production object storage and hosting configuration are intentionally deferred.
+## Global Site Settings administration and UAT
+
+Open `Settings > Global Site Settings` to edit the singleton branding, contact, footer, social-link, and default SEO fallback fields. Logo, favicon, and Open Graph uploads currently use the local public disk.
+
+1. Confirm the applied Global Site Settings migration, then confirm the direct Filament page loads the seeded singleton.
+2. Save text, URL, and upload fields and confirm replaced files are handled correctly.
+3. Fetch `GET /api/v1/site-settings` with a valid server API key and confirm the nested response matches the saved values.
+4. Confirm missing or invalid API keys return HTTP 401 and read throttling returns HTTP 429.
+5. Confirm a missing singleton returns HTTP 404 rather than silently creating a replacement.
+6. Confirm Next.js uses these SEO values only as fallbacks and keeps page-specific metadata, navigation, pages, and decorative assets in the frontend.
+
+## Newsletter Subscriptions administration and UAT
+
+The Newsletter Subscriptions migration is applied. During UAT:
+
+1. Submit a valid footer subscription and confirm HTTP 200, constant status `accepted`, and a subscribed Filament row under `Leads > Newsletter Subscriptions`.
+2. Repeat the same subscribed email and confirm the API returns the same response without changing its stored subscription time or metadata.
+3. Change the row to `unsubscribed` in Filament, resubmit it, and confirm it returns to `subscribed` with a refreshed subscription time and direct-transport metadata.
+4. Confirm invalid email, `terms_accepted` other than literal `true`, a populated `website`, and every additional request field return HTTP 422.
+5. Confirm missing or invalid API keys return HTTP 401 and repeated requests trigger the configured submission limits with HTTP 429.
+6. Confirm there is no public read or unsubscribe route and that Filament allows only `status` to change.
+7. Confirm the public response never reveals whether the address was new, already subscribed, or reactivated.
+
+Uploads currently use Laravel's local public disk for development. Persistent production object storage and hosting configuration are intentionally deferred; this documentation update does not include deployment work.
 
 ## Architecture
 
