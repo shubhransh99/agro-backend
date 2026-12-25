@@ -24,7 +24,11 @@ class CatalogCategoryResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Categories';
+    protected static ?string $navigationLabel = 'Product Category Management';
+
+    protected static ?string $modelLabel = 'product catalog category';
+
+    protected static ?string $pluralModelLabel = 'Product Catalog Categories';
 
     protected static ?string $recordTitleAttribute = 'name';
 

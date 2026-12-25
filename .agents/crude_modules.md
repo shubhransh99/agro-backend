@@ -70,7 +70,7 @@ Divided into 3 tables:
 
 ---
 
-## 3. Blog System & Newsletter Subscriptions
+## 3. News & Media and Newsletter Subscriptions
 
 ### A. Newsletter Subscriptions (Approved / Implemented)
 * **Table:** `newsletter_subscriptions`.
@@ -80,61 +80,41 @@ Divided into 3 tables:
 * **Boundaries:** There is no public read or unsubscribe endpoint. Metadata comes only from the direct transport connection; no forwarded client-IP contract exists.
 * **Filament:** `Leads > Newsletter Subscriptions` is index/review only. Email, consent, source, timestamps, and transport metadata are read-only; administrators may edit only `status`. There is no create, delete, or CSV export workflow.
 
-### B. Blog Categories (Master)
-* **Fields:**
-  * `name` (String, Required)
-  * `slug` (String, Unique)
-  * `is_active` (Boolean, Default: true)
+### B. News & Media (Approved / Implemented)
 
-### C. Blog Posts
-* **Fields:**
-  * `title` (String, Required)
-  * `slug` (String, Unique)
-  * `category_id` (Foreign Key to Blog Categories)
-  * `featured_image` (Image Upload)
-  * `excerpt` (Text, Nullable)
-  * `content` (Rich Text, Required)
-  * `author_name` (String, Default: "Full Name")
-  * `read_time` (Integer, minutes)
-  * `published_at` (Date, Default: now)
-  * `is_published` (Boolean, Default: true)
-  * `meta_title` (String, Nullable)
-  * `meta_description` (Text, Nullable)
+The implemented module uses one shared category master and separate news, event, schedule, and gallery records. It does not include event landing-page composition, ticketing, registrations, or RSVPs.
 
----
+#### Shared Categories
+* **Table:** `news_media_categories`.
+* **Fields:** `group` (`news` or `event`), `name`, slug unique within the group, nullable description, non-negative `sort_order`, `is_active`, and timestamps.
+* Active categories are exposed through `GET /api/v1/news-media/categories`, optionally filtered by exact `group`. Ordering is group, configured order, name, then identifier.
 
-## 4. Events & Registrations Module
+#### News Posts
+* **Fields:** News category, title, unique slug, nullable excerpt, featured image, Filament rich content with inline image attachments, author name/avatar, computed read time, status (`draft` or `published`), featured flag, non-negative `sort_order`, nullable publication timestamp, nullable `meta_title`, nullable `meta_description`, and timestamps.
+* Publishing requires the public content fields. Read time is calculated from rich-content text. First publication can fill the publication timestamp automatically.
+* `GET /api/v1/news-media/news` returns published posts and accepts `search`, exact news-category slug, `featured`, `sort`, `page`, and `per_page`. Relevance order is featured first, configured order, newest publication, then identifier. Explicit sorts are `newest`, `oldest`, `title_asc`, and `title_desc`.
+* `GET /api/v1/news-media/news/{slug}` returns a published post with sanitized rendered HTML, SEO fields, and up to six relevance-ordered published posts from the same category.
 
-### A. Event Categories (Master)
-* **Fields:**
-  * `name` (String, Required)
-  * `slug` (String, Unique)
-  * `is_active` (Boolean, Default: true)
+#### Events and Schedules
+* **Event Fields:** Event category, title, unique slug, nullable excerpt, featured image, location, Filament rich content with inline image attachments, status (`draft`, `published`, `cancelled`, or `completed`), non-negative `sort_order`, and timestamps. Events intentionally have no SEO fields.
+* **Schedules:** Each event has repeatable, reorderable schedule rows with required `starts_at`, nullable `ends_at`, and a configured order. Non-draft events require at least one schedule.
+* `GET /api/v1/news-media/events` returns published events with schedules and accepts exact event-category slug, `upcoming`, `from`, `to`, `sort`, `page`, and `per_page`. Upcoming defaults to true. Default `soonest` and explicit `latest` use the event's first schedule; title sorts are also available.
+* `GET /api/v1/news-media/events/{slug}` exposes published, cancelled, and completed events with at least one schedule. It returns sanitized rendered HTML, ordered schedules, and active event gallery images.
 
-### B. Events
-* **Fields:**
-  * `title` (String, Required)
-  * `slug` (String, Unique)
-  * `event_category_id` (Foreign Key to Event Categories)
-  * `event_date` (DateTime, Required)
-  * `location` (String, Required)
-  * `description` (Rich Text, Required)
-  * `status` (Enum: `upcoming`, `sold_out`, `completed`, `cancelled`, Default: `upcoming`)
-  * `max_seats` (Integer, Nullable)
-  * `is_active` (Boolean, Default: true)
+#### Unified Image Gallery
+* **Table:** `gallery_images` with nullable event relation, image, required alternative text, nullable caption, `is_active`, `show_in_global_gallery`, event-specific order, global order, and timestamps.
+* Event images are managed inline on Events and can be enabled for the global gallery without uploading a duplicate file. The standalone Image Gallery resource can create global images and optionally associate them with an event.
+* Event detail uses active images in event order. `GET /api/v1/news-media/gallery` uses only active images enabled globally and orders them by global order, then identifier.
 
-### C. Event Registrations / RSVPs
-* **Fields:**
-  * `event_id` (Foreign Key to Events)
-  * `name` (String, Required)
-  * `email` (String, Required, Email)
-  * `phone` (String, Nullable)
-  * `seats_booked` (Integer, Default: 1)
-  * `status` (Enum: `confirmed`, `cancelled`, `attended`, Default: `confirmed`)
+#### Administration, API, and Boundaries
+* Filament provides four resources under `News & Media`: `News Posts`, `Events`, `Categories`, and `Image Gallery`.
+* All six read endpoints require the server-side API key, use the read throttle, reject unknown query parameters, and return the standard response envelope. Lists include Laravel pagination metadata.
+* Rich content is rendered through the backend sanitizer before API delivery. Featured images, gallery files, author avatars, and rich-editor attachments currently use Laravel's local public disk.
+* Next.js owns page layout, static/decorative assets, sharing controls, canonical URLs, JSON-LD, sitemap generation, and event metadata generation. News-specific SEO values come from the news detail API; events have no backend SEO fields.
 
 ---
 
-## 5. Product Catalog Module (Approved Crop Sections Refactor / Implemented)
+## 4. Product Catalog Module (Approved Crop Sections Refactor / Implemented)
 
 The user-approved requirements and supplied project Figma screens define this module. Competitor screenshots/documents are reference material only for common agrochemical terminology and possible data points such as composition, dilution, PHI, and MSDS. Their layouts, headings, navigation, naming, and content hierarchy are not the product design and must not be copied unless separately approved.
 
@@ -259,7 +239,7 @@ This module has four fixed catalog groups. Their categories are dynamic and flat
 
 ---
 
-## 6. Testimonials & Reviews Module
+## 5. Testimonials & Reviews Module
 * **Fields:**
   * `author_name` (String, Required)
   * `designation` (String, Nullable)
@@ -276,12 +256,12 @@ This module has four fixed catalog groups. Their categories are dynamic and flat
 
 ---
 
-## 7. Global Site Settings (Approved / Implemented)
+## 6. Global Site Settings (Approved / Implemented)
 * **Scope:** A required singleton stores shared public-site branding, contact details, footer content, social links, and default SEO fallback values.
 * **Branding:** Nullable `site_name`, header logo, footer logo, and favicon; required string `logo_link` with `/` as the initial value.
 * **Contact & Footer:** Nullable email, phone, WhatsApp number, address, footer description, and copyright text.
 * **Social Links:** Nullable Facebook, Instagram, LinkedIn, and YouTube URLs.
-* **SEO Defaults:** Nullable default title, description, and Open Graph image. These are global fallbacks only. Next.js continues to own page-specific SEO, Product Catalog keeps its current product SEO fields, and News/Blog SEO will be designed with that module later.
+* **SEO Defaults:** Nullable default title, description, and Open Graph image. These are global fallbacks only. Next.js continues to own page-specific SEO. Product Catalog and News Posts keep their backend SEO fields; Events intentionally have no backend SEO fields and rely on Next.js metadata generation.
 * **API:** API-key-protected `GET /api/v1/site-settings` uses the read throttle and returns nested `branding`, `contact`, `footer`, `social_links`, and `seo_defaults` data in the standard envelope. A missing singleton returns HTTP 404; the public API has no write endpoint.
 * **Filament:** `Settings > Global Site Settings` opens the singleton directly. The approved fields and image uploads are managed on that page; there are no generic list/create/delete pages.
 * **Frontend Boundary:** Backend-managed navigation, generic pages, and live chat are explicitly excluded. Next.js owns static navigation, page structure, and static decorative assets.

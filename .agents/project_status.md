@@ -46,9 +46,12 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - **Status:** 💤 Not Started
 - **Features:** Capacity details, ISO/WHO-GMP certifications, and private-labeling details.
 
-### 3. Events & News Module
-- **Status:** 💤 Not Started
-- **Features:** Expo schedules and booth details, blog posts, and case studies.
+### 3. News & Media Module
+- **Status:** ✅ Implemented / User Testing In Progress
+- **Features:** One shared category master partitioned into `news` and `event` groups; rich News Posts with inline images, featured/author/read-time/publication/SEO fields; rich Events with repeatable ordered schedules and statuses `draft`, `published`, `cancelled`, and `completed`; and one unified gallery with an optional event relation, global visibility, active state, and separate event/global ordering. Event records intentionally have no SEO fields. All five migrations are applied.
+- **API:** Six API-key-protected, read-throttled endpoints expose active categories, paginated published news, published news detail with sanitized HTML and up to six related posts, paginated published events, visible event detail with schedules and active event gallery images, and the paginated active global gallery. Requests use strict query validation and the standard envelope. There are no landing, ticketing, registration, or RSVP APIs.
+- **Filament:** Four `News & Media` resources provide `News Posts`, `Events`, `Categories`, and `Image Gallery`. Rich editors support inline public-disk image attachments. Event gallery images can also appear globally without duplicate uploads.
+- **API Documentation:** All six paths, exact filters/defaults/enums/limits, category/news/event/schedule/gallery schemas, nullable fields, sanitized HTML examples, pagination, API-key security, and applicable 401/404/422/429/500 responses are documented in OpenAPI 3.1 and Swagger UI.
 
 ### 4. B2B Lead Management
 - **Status:** ✅ Implemented / User Testing In Progress
@@ -59,7 +62,7 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 
 ### 5. Global Site Settings
 - **Status:** ✅ Implemented / User Testing In Progress
-- **Features:** Singleton branding, contact, footer, social links, and global SEO fallback values. Local public-disk uploads cover the header logo, footer logo, favicon, and default Open Graph image. Backend navigation, generic pages, and live chat are outside this module; Next.js retains static navigation, page structure, and decorative assets. Page-specific SEO stays in Next.js, Product Catalog retains its current SEO, and News/Blog SEO is deferred to that module.
+- **Features:** Singleton branding, contact, footer, social links, and global SEO fallback values. Local public-disk uploads cover the header logo, footer logo, favicon, and default Open Graph image. Backend navigation, generic pages, and live chat are outside this module; Next.js retains static navigation, page structure, decorative assets, and page-specific SEO. Product Catalog and News Posts retain their backend SEO fields; Events intentionally do not have backend SEO fields.
 - **API:** API-key-protected `GET /api/v1/site-settings` uses the read throttle and returns the nested standard envelope. The required singleton is not recreated at read time, so a missing row returns HTTP 404.
 - **Filament:** `Settings > Global Site Settings` is a direct singleton page with the approved fields and uploads; it has no generic list/create/delete workflow.
 - **API Documentation:** The exact response schema, success example, inherited API-key security, and 401/404/429/500 responses are documented in OpenAPI 3.1 and Swagger UI.
@@ -115,6 +118,15 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - Added OpenAPI 3.1 coverage for `GET /api/v1/site-settings` and `POST /api/v1/newsletter-subscriptions`, including exact schemas, examples, security inheritance, and expected statuses.
 - Updated the README and module documentation with frontend ownership boundaries: no backend navigation, generic pages, or live chat; page-specific SEO stays in Next.js, Product SEO remains unchanged, and News/Blog SEO is deferred.
 - Both migrations were applied successfully. Rolled-back smoke testing verified singleton reads/enforcement, settings file replacement cleanup, strict newsletter validation, identical first/repeat/reactivation responses, unchanged duplicate metadata, lifecycle timestamps, direct metadata refresh, and API-key failure.
+
+### 2026-12-21
+- Implemented News & Media with shared `news`/`event` categories, rich News Posts, rich Events, repeatable schedules, and a unified event/global image gallery.
+- Added the four `News & Media` Filament resources: `News Posts`, `Events`, `Categories`, and `Image Gallery`. Event-managed images can be shown globally without duplicate uploads, with independent event and global ordering.
+- Added six API-key-protected, read-throttled endpoints for categories, news list/detail, event list/detail, and the global gallery. The APIs use strict filters, standard envelopes, sanitized rendered rich HTML, and pagination where applicable.
+- Added complete OpenAPI 3.1 coverage for News & Media, including strict query contracts, schemas, examples, pagination, security inheritance, and applicable error responses.
+- Confirmed frontend boundaries: Next.js owns layouts, static assets, sharing, canonical URLs, JSON-LD, sitemaps, and event metadata. No landing-page composition, ticketing, registration, or RSVP backend behavior was added.
+- Rich-editor attachments and News & Media images currently use Laravel's local public disk; persistent production object storage remains follow-up work.
+- Applied all five News & Media migrations. Rolled-back runtime smoke testing verified category grouping, News publication/order/read time/related content, sanitized authorized inline images, Event chronological filtering versus configured schedule order, cancelled detail visibility, unified gallery ordering and draft metadata privacy, strict query/API-key failures, and rollback-safe file cleanup.
 
 ---
 

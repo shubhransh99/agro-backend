@@ -5,7 +5,7 @@ Laravel and Filament backend for the Agro Pharma OEM platform. This application 
 - A versioned JSON API for the public website and future integrations.
 - A Filament administration panel for managing content, products, inquiries, and other business modules.
 
-The Product Catalog, Lead Management, Global Site Settings, and Newsletter Subscriptions modules are implemented and undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
+The Product Catalog, Lead Management, Global Site Settings, Newsletter Subscriptions, and News & Media modules are implemented and undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
 
 ## Current implementation status
 
@@ -22,18 +22,21 @@ Implemented:
 - Filament Lead review resources with separate contact and product workflows
 - Global Site Settings singleton read API and direct Filament settings page
 - Idempotent Newsletter Subscription API and index/review-only Filament resource
+- News & Media domain code with shared categories, rich News Posts, scheduled Events, and a unified image gallery
+- Four News & Media Filament resources and six API-key-protected read endpoints
 - OpenAPI 3.1 contract and environment-gated Swagger UI
-- Local public-disk uploads for development catalog and site-settings files
+- Local public-disk uploads for development catalog, site-settings, News & Media, and rich-editor files
 
 In progress or deferred:
 
 - Product Catalog user acceptance testing with real content
 - Lead Management user acceptance testing and production CAPTCHA or Turnstile
 - Global Site Settings and Newsletter Subscriptions user acceptance testing
-- Catalog-specific automated tests
+- News & Media user acceptance testing
+- Catalog-specific and News & Media automated tests
 - Restricted Filament roles and policies beyond the current trusted administrator
-- Production object storage and deployment configuration
-- Remaining OEM, content, careers, events, and testimonial modules
+- Persistent production object storage and deployment configuration
+- Remaining OEM, careers, and testimonial modules
 
 ## Technology
 
@@ -181,6 +184,12 @@ GET /api/v1/catalog/brand-products/{slug}
 GET /api/v1/catalog/technical-grade
 GET /api/v1/catalog/bulk-products
 GET /api/v1/catalog/exports
+GET /api/v1/news-media/categories
+GET /api/v1/news-media/news
+GET /api/v1/news-media/news/{slug}
+GET /api/v1/news-media/events
+GET /api/v1/news-media/events/{slug}
+GET /api/v1/news-media/gallery
 GET /api/v1/site-settings
 POST /api/v1/contact-enquiries
 POST /api/v1/product-leads
@@ -188,6 +197,42 @@ POST /api/v1/newsletter-subscriptions
 ```
 
 Brand Product lists support search, category, and Crop Section `crop_slug` filters, plus sorting and pagination. Filter crop options contain only `name` and `slug`, and are derived from Crop Sections belonging to published products. Brand Product detail returns ordered, flat `crop_sections`. Technical Grade, Bulk Products, and Exports expose their independent table-oriented schemas. Only published records are returned.
+
+## News & Media API
+
+All News & Media endpoints require `X-API-Key`, use the API read throttle, reject unknown query parameters with HTTP 422, and return the standard envelope. Paginated responses also include Laravel `links` and `meta`. The server-only Next.js layer should consume these endpoints; the API key must never reach browser code.
+
+- `GET /api/v1/news-media/categories` returns active shared categories. Optional `group` accepts only `news` or `event`.
+- `GET /api/v1/news-media/news` returns published posts. It accepts `search`, an exact news `category` slug, boolean `featured`, `sort`, `page`, and `per_page` (default 6, maximum 48). Sort values are `relevance` (default), `newest`, `oldest`, `title_asc`, and `title_desc`. Relevance puts featured posts first, then uses configured order, newest publication time, and identifier.
+- `GET /api/v1/news-media/news/{slug}` returns a published post with sanitized rendered HTML, nullable news SEO fields, and up to six relevance-ordered published posts from the same category. Unknown or unpublished slugs return HTTP 404.
+- `GET /api/v1/news-media/events` returns published events that have schedules. It accepts an exact event `category` slug, boolean `upcoming` (default `true`), `from` and `to` dates in `Y-m-d` form, `sort`, `page`, and `per_page` (default 10, maximum 100). `to` cannot precede `from`. Sort values are `soonest` (default), `latest`, `title_asc`, and `title_desc`. Schedule sorting uses `first_starts_at`, the event's earliest schedule, even when another schedule matched the active date filter.
+- `GET /api/v1/news-media/events/{slug}` returns a published, cancelled, or completed event with at least one schedule. It includes sanitized rendered HTML, ordered schedules, and active event gallery images. Events intentionally expose no backend SEO fields.
+- `GET /api/v1/news-media/gallery` returns active images enabled for the global gallery. It accepts `page` and `per_page` (default 30, maximum 100) and orders by global sort order, then identifier. Each item includes nullable event metadata when the image is linked to an event.
+
+Rich news and event HTML is rendered and sanitized by Laravel before delivery. Featured images, author avatars, gallery images, and rich-editor inline attachments currently use the local public disk and public storage URLs. Persistent production object storage remains required before production; no deployment or storage-provider change is included here.
+
+Next.js owns News & Media page layouts, static and decorative assets, sharing controls, canonical URLs, JSON-LD, sitemap generation, and event metadata generation. News detail may use the backend's nullable `meta_title` and `meta_description`; event metadata remains frontend-generated. The backend does not provide landing-page composition, ticketing, registration, or RSVP behavior.
+
+## News & Media administration and UAT
+
+Filament provides four resources under `News & Media`:
+
+- `Categories` manages the shared category master, group, active state, and ordering. A category group cannot change after news posts or events use it.
+- `News Posts` manages drafts and publication, featured state/order, author details, featured media, rich content with inline images, computed read time, publication time, and optional SEO values.
+- `Events` manages drafts and public lifecycle statuses, location, featured media, rich content, event ordering, repeatable ordered schedules, and inline gallery images.
+- `Image Gallery` manages global images and can optionally link them to an event. Event-managed images can also be enabled globally without duplicate upload; event and global orders remain independent.
+
+The News & Media migrations are applied. UAT should cover:
+
+1. Confirm the applied News & Media migrations, then confirm all four Filament resources open.
+2. Create active `news` and `event` categories, verify group-specific ordering, and confirm inactive categories do not appear in the category API.
+3. Create a draft News Post with inline images, publish it with required public fields, and verify computed read time, list filters/sorts, sanitized detail HTML, SEO fields, and related-post limit.
+4. Create an Event with multiple ordered schedules and gallery images, then verify upcoming/date filters, `first_starts_at`, sort modes, and published detail output.
+5. Move an Event through `published`, `cancelled`, and `completed` and confirm detail visibility; confirm drafts and schedule-less events return HTTP 404.
+6. Enable an event image for the global gallery and confirm the same upload appears in event and global responses with independent ordering. Verify inactive or global-disabled images are excluded as applicable.
+7. Verify pagination defaults and maxima, strict unknown-parameter rejection, invalid enum/date/boolean handling, missing or invalid API keys, read throttling, and 404 behavior through Swagger UI.
+8. Verify rich HTML strips unsafe content and that every generated media and attachment URL is reachable through the configured public storage link.
+9. Confirm Next.js keeps the API key server-side and owns layouts, static assets, share/canonical/JSON-LD/sitemap behavior, and event metadata.
 
 ## Global Site Settings
 
@@ -232,7 +277,7 @@ The server-only Next.js layer reads shared site data from `GET /api/v1/site-sett
 
 Every leaf value may be `null` except `branding.logo_link`, which is always a string. Administrators manage the approved values and uploads from the direct `Settings > Global Site Settings` Filament page. The singleton has no generic list, create, or delete pages, and there is no public write endpoint.
 
-Global SEO values are fallbacks only. Next.js owns page-specific SEO, static navigation, generic page structure, and static decorative assets. Products retain their current backend SEO fields. News/Blog SEO will be designed when that module is implemented. Backend-managed navigation, generic pages, and live chat are not in scope.
+Global SEO values are fallbacks only. Next.js owns page-specific SEO, static navigation, generic page structure, and static decorative assets. Products and News Posts retain their current backend SEO fields. Events intentionally have no backend SEO fields; Next.js generates event metadata. Backend-managed navigation, generic pages, and live chat are not in scope.
 
 ## Lead Management API
 
