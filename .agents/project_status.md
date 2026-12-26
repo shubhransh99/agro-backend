@@ -42,9 +42,9 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - **Filament:** Five resources provide catalog, category, and table-data administration. Crop Sections are managed only from the dedicated Brand Product related-record page reached by the `Crop Sections` row action.
 - **API Documentation:** OpenAPI 3.1 and Swagger UI are implemented and must remain synchronized with endpoint changes.
 
-### 2. OEM & R&D Capabilities Module
-- **Status:** 💤 Not Started
-- **Features:** Capacity details, ISO/WHO-GMP certifications, and private-labeling details.
+### 2. OEM & R&D Capabilities
+- **Status:** Static Next.js Content / No Backend Planned Now
+- **Features:** Capability, certification, private-labeling, facility, and R&D presentation content remains owned by the frontend. No database schema, public API, or Filament workflow is planned in the current scope.
 
 ### 3. News & Media Module
 - **Status:** ✅ Implemented / User Testing In Progress
@@ -73,6 +73,18 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - **API:** API-key-protected `POST /api/v1/newsletter-subscriptions` uses strict validation, the empty-only honeypot, and existing submission throttles. Every accepted outcome returns HTTP 200 with constant `data.status: accepted`. There is no public read or unsubscribe endpoint.
 - **Filament:** `Leads > Newsletter Subscriptions` is index/review only; all submitted and metadata fields are read-only, and only `status` is editable.
 - **API Documentation:** The strict request, constant response, success example, inherited API-key security, and 401/422/429/500 responses are documented in OpenAPI 3.1 and Swagger UI.
+
+### 7. Careers & Job Portal
+- **Status:** ✅ Implemented / User Testing In Progress
+- **Features:** Active ordered Departments; draft/published/closed Job Openings with structured location, work mode, employment type, sanitized rich content, publication/deadline rules, SEO fields, and up to three related open jobs; and private Job Applications with references, immutable applicant/job snapshots, consent, direct metadata, review statuses, and resume metadata. Duplicate applications are allowed and email notifications are deferred. All three migrations are applied.
+- **API:** Four API-key-protected endpoints provide active departments with open-job counts, paginated publicly open jobs with exact filters/sorts, published/closed visible detail, and strict multipart application submission. Application responses expose only `reference`, constant status `received`, and `submitted_at`; there are no public application reads or resume URLs. Read and submission throttles apply.
+- **Filament:** `Careers > Departments` and `Careers > Job Openings` provide management workflows. `Careers > Job Applications` is authenticated and review only; submitted fields are immutable, only status/internal notes are editable, and `Download Resume` streams the private file through an authenticated action.
+- **API Documentation:** OpenAPI 3.1 documents all four paths, exact filters/defaults/enums/limits, department/job/location/detail/related schemas, sanitized HTML, strict multipart binary validation, pagination, security inheritance, HTTP 201 acknowledgement, and applicable 401/404/422/429/500 responses.
+- **Frontend Boundary:** Next.js owns the Careers hero, culture and Life at Willowood content, canonical URLs, sitemap inclusion, Open Graph metadata, and JobPosting JSON-LD mapping. Backend `published_at` maps to `datePosted`, deadline to `validThrough`, and location/work/employment/acceptance facts support structured data.
+
+### 8. Testimonials & Reviews
+- **Status:** 💤 Deferred / Future
+- **Features:** No Testimonials database, API, or Filament workflow is implemented in the current scope.
 
 ---
 
@@ -128,11 +140,17 @@ Do not run `migrate:fresh` or empty the users table merely to recover an adminis
 - Rich-editor attachments and News & Media images currently use Laravel's local public disk; persistent production object storage remains follow-up work.
 - Applied all five News & Media migrations. Rolled-back runtime smoke testing verified category grouping, News publication/order/read time/related content, sanitized authorized inline images, Event chronological filtering versus configured schedule order, cancelled detail visibility, unified gallery ordering and draft metadata privacy, strict query/API-key failures, and rollback-safe file cleanup.
 
+### 2026-12-22
+- Documented the implemented Careers domain: active Departments, draft/published/closed Job Openings, and private Job Applications with review workflow and authenticated resume downloads.
+- Added OpenAPI 3.1 coverage for active departments, paginated open jobs, visible job detail, and strict multipart applications, including exact filters, schemas, examples, pagination, API-key security, and applicable errors.
+- Recorded the frontend boundary: Next.js owns Careers hero/culture/Life at Willowood content, canonical URLs, sitemap, Open Graph, and JobPosting JSON-LD; OEM/R&D remains static frontend content with no backend planned now.
+- Applied all three Careers migrations. Rolled-back runtime smoke testing verified Department open-job counts, job visibility/filtering/SEO/sanitization/related jobs, closed detail behavior, strict multipart PDF applications, duplicate references, snapshots, private resume storage/download, invalid extension/consent/extra field rejection, closed-job rejection, API-key failure, and rollback-safe private-file cleanup. Testimonials remain deferred. No deployment work was performed.
+
 ---
 
 ## ⚠️ Known Follow-up Work
 
-- Production deployment and persistent object storage are intentionally deferred; development uploads currently use Laravel's local public disk.
-- Add CAPTCHA or Turnstile to public Lead Management forms before production; API-key authentication, rate limits, and the honeypot do not replace bot verification.
+- Production deployment and persistent object storage are intentionally deferred; development uploads currently use Laravel's local public disk. Careers resumes must move to production-grade private object storage before production.
+- Add CAPTCHA or Turnstile to public Lead Management and Careers application forms before production; API-key authentication, rate limits, and honeypots do not replace bot verification.
 - Filament currently has one trusted administrator with full application access. Add resource policies before introducing restricted admin roles.
 - `composer audit --locked` currently reports 108 advisories affecting 22 locked packages. Review and upgrade dependencies as a dedicated task before production deployment.

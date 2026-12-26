@@ -5,8 +5,8 @@ info:
   description: |
     Version 1 API for service health, the published Agro Pharma product catalog,
     public Lead Management and Newsletter submissions, global site settings, and
-    published News & Media content. Every operation requires an API key in the
-    `X-API-Key` request header.
+    published News & Media content, and the Careers job portal. Every operation
+    requires an API key in the `X-API-Key` request header.
   license:
     name: MIT
     identifier: MIT
@@ -24,6 +24,8 @@ tags:
     description: Public newsletter subscription submissions.
   - name: News & Media
     description: Active categories, published news and events, and the public image gallery.
+  - name: Careers
+    description: Active departments, public job openings, job details, and private applications.
   - name: Site Settings
     description: Public global branding, contact, footer, social-link, and default SEO settings.
 security:
@@ -804,6 +806,220 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /careers/departments:
+    get:
+      operationId: listCareerDepartments
+      tags:
+        - Careers
+      summary: List active Careers departments
+      description: |
+        Returns every active department in configured order, including departments
+        with no open jobs. `open_jobs_count` includes only currently open public jobs.
+        Query parameters are not accepted.
+      responses:
+        '200':
+          description: Active departments with current open-job counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareerDepartmentListResponse'
+              example:
+                data:
+                  - name: Research and Development
+                    slug: research-and-development
+                    description: Scientific roles supporting crop-protection innovation.
+                    open_jobs_count: 2
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /careers/jobs:
+    get:
+      operationId: listCareerJobs
+      tags:
+        - Careers
+      summary: List open job openings
+      description: |
+        Returns only published, already released jobs in active departments whose
+        application deadline has not passed. An unknown department slug produces
+        an empty page. Unknown query parameters fail strict validation with HTTP 422.
+      parameters:
+        - $ref: '#/components/parameters/CareerSearch'
+        - $ref: '#/components/parameters/CareerDepartmentFilter'
+        - $ref: '#/components/parameters/CareerWorkModeFilter'
+        - $ref: '#/components/parameters/CareerEmploymentTypeFilter'
+        - $ref: '#/components/parameters/CareerSort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/CareerPerPage'
+      responses:
+        '200':
+          description: A page of currently open public jobs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareerJobPageResponse'
+              example:
+                data:
+                  - title: Senior Formulation Scientist
+                    slug: senior-formulation-scientist
+                    short_description: Lead formulation development for crop-protection products.
+                    status: published
+                    department:
+                      name: Research and Development
+                      slug: research-and-development
+                      description: Scientific roles supporting crop-protection innovation.
+                    location:
+                      display: Bhopal, Madhya Pradesh, India
+                      city: Bhopal
+                      region: Madhya Pradesh
+                      country: IN
+                    work_mode: on_site
+                    employment_type: full_time
+                    published_at: '2026-12-22T09:00:00+00:00'
+                    application_deadline: '2027-01-31T23:59:59+00:00'
+                    is_accepting_applications: true
+                links:
+                  first: https://backend.example.com/api/v1/careers/jobs?page=1
+                  last: https://backend.example.com/api/v1/careers/jobs?page=1
+                  prev: null
+                  next: null
+                meta:
+                  current_page: 1
+                  from: 1
+                  last_page: 1
+                  links:
+                    - url: null
+                      label: '&laquo; Previous'
+                      active: false
+                    - url: https://backend.example.com/api/v1/careers/jobs?page=1
+                      label: '1'
+                      active: true
+                    - url: null
+                      label: 'Next &raquo;'
+                      active: false
+                  path: https://backend.example.com/api/v1/careers/jobs
+                  per_page: 12
+                  to: 1
+                  total: 1
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /careers/jobs/{slug}:
+    get:
+      operationId: getCareerJob
+      tags:
+        - Careers
+      summary: Get a visible job opening
+      description: |
+        Returns an already released job in an active department when its status is
+        published or closed. Published jobs past their deadline remain visible but
+        stop accepting applications. Rich fields contain sanitized HTML. Query
+        parameters are not accepted.
+      parameters:
+        - $ref: '#/components/parameters/CareerJobSlug'
+      responses:
+        '200':
+          description: The visible job opening and up to three related open jobs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareerJobDetailResponse'
+              example:
+                data:
+                  title: Senior Formulation Scientist
+                  slug: senior-formulation-scientist
+                  short_description: Lead formulation development for crop-protection products.
+                  status: published
+                  department:
+                    name: Research and Development
+                    slug: research-and-development
+                    description: Scientific roles supporting crop-protection innovation.
+                  location:
+                    display: Bhopal, Madhya Pradesh, India
+                    city: Bhopal
+                    region: Madhya Pradesh
+                    country: IN
+                  work_mode: on_site
+                  employment_type: full_time
+                  published_at: '2026-12-22T09:00:00+00:00'
+                  application_deadline: '2027-01-31T23:59:59+00:00'
+                  is_accepting_applications: true
+                  overview: '<p>Join our <strong>formulation research</strong> team.</p>'
+                  primary_duties: '<ul><li>Lead development studies.</li></ul>'
+                  qualifications: '<ul><li>Postgraduate degree in chemistry or a related field.</li></ul>'
+                  meta_title: Senior Formulation Scientist Careers
+                  meta_description: Apply for the Senior Formulation Scientist role in Bhopal.
+                  related: []
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /careers/jobs/{slug}/applications:
+    post:
+      operationId: submitCareerApplication
+      tags:
+        - Careers
+      summary: Submit a job application
+      description: |
+        Accepts an application only while the route job is publicly open. Duplicate
+        applications are allowed and subject to the submission throttle. Resumes are
+        stored privately and are never returned through a public read or file URL.
+        Applicant IP address and user agent come only from the direct connection.
+        Email notifications are deferred.
+      parameters:
+        - $ref: '#/components/parameters/CareerJobSlug'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CareerApplicationRequest'
+            encoding:
+              resume:
+                contentType: application/pdf, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document
+      responses:
+        '201':
+          description: The job application was received.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareerApplicationResponse'
+              example:
+                data:
+                  reference: APP-20261222-7HJK3MNP
+                  status: received
+                  submitted_at: '2026-12-22T10:15:00+00:00'
+                success: true
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /site-settings:
     get:
       operationId: getSiteSettings
@@ -1228,6 +1444,76 @@ components:
         minLength: 1
         maxLength: 255
       example: agro-shield-50-wp
+    CareerSearch:
+      name: search
+      in: query
+      required: false
+      description: Case-insensitive search across title, short description, display location, city, region, and department name. Whitespace is trimmed.
+      schema:
+        type: string
+        maxLength: 255
+      example: formulation
+    CareerDepartmentFilter:
+      name: department
+      in: query
+      required: false
+      description: Exact active department slug.
+      schema:
+        type: string
+        maxLength: 255
+      example: research-and-development
+    CareerWorkModeFilter:
+      name: work_mode
+      in: query
+      required: false
+      description: Exact job work mode.
+      schema:
+        $ref: '#/components/schemas/CareerWorkMode'
+      example: on_site
+    CareerEmploymentTypeFilter:
+      name: employment_type
+      in: query
+      required: false
+      description: Exact job employment type.
+      schema:
+        $ref: '#/components/schemas/CareerEmploymentType'
+      example: full_time
+    CareerSort:
+      name: sort
+      in: query
+      required: false
+      description: Job ordering. Relevance uses configured order, newest publication, then identifier; deadline ascending puts dated jobs before jobs without a deadline.
+      schema:
+        type: string
+        enum:
+          - relevance
+          - newest
+          - deadline_asc
+          - title_asc
+          - title_desc
+        default: relevance
+      example: newest
+    CareerPerPage:
+      name: per_page
+      in: query
+      required: false
+      description: Number of job openings returned per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 48
+        default: 12
+      example: 12
+    CareerJobSlug:
+      name: slug
+      in: path
+      required: true
+      description: Unique slug of a job opening.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: senior-formulation-scientist
   responses:
     Unauthorized:
       description: The API key is missing or invalid.
@@ -2011,6 +2297,333 @@ components:
           $ref: '#/components/schemas/PaginationLinks'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    CareerWorkMode:
+      type: string
+      enum:
+        - on_site
+        - hybrid
+        - remote
+    CareerEmploymentType:
+      type: string
+      enum:
+        - full_time
+        - part_time
+        - contract
+        - internship
+    CareerJobPublicStatus:
+      type: string
+      enum:
+        - published
+        - closed
+    CareerDepartment:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - slug
+        - description
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+    CareerDepartmentWithOpenJobs:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - slug
+        - description
+        - open_jobs_count
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        open_jobs_count:
+          type: integer
+          minimum: 0
+          description: Current number of publicly open jobs in the department.
+    CareerLocation:
+      type: object
+      additionalProperties: false
+      required:
+        - display
+        - city
+        - region
+        - country
+      properties:
+        display:
+          type: string
+        city:
+          type:
+            - string
+            - 'null'
+        region:
+          type:
+            - string
+            - 'null'
+        country:
+          description: Uppercase ISO 3166-1 alpha-2 country code when supplied.
+          type:
+            - string
+            - 'null'
+          pattern: '^[A-Z]{2}$'
+    CareerJobListItem:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - slug
+        - short_description
+        - status
+        - department
+        - location
+        - work_mode
+        - employment_type
+        - published_at
+        - application_deadline
+        - is_accepting_applications
+      properties:
+        title:
+          type: string
+        slug:
+          type: string
+        short_description:
+          type: string
+        status:
+          type: string
+          const: published
+          description: List and related-job items are always publicly open published jobs.
+        department:
+          $ref: '#/components/schemas/CareerDepartment'
+        location:
+          $ref: '#/components/schemas/CareerLocation'
+        work_mode:
+          $ref: '#/components/schemas/CareerWorkMode'
+        employment_type:
+          $ref: '#/components/schemas/CareerEmploymentType'
+        published_at:
+          type: string
+          format: date-time
+          description: Source for schema.org JobPosting `datePosted` in Next.js.
+        application_deadline:
+          description: Source for schema.org JobPosting `validThrough` in Next.js when present.
+          type:
+            - string
+            - 'null'
+          format: date-time
+        is_accepting_applications:
+          type: boolean
+    CareerJobDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - slug
+        - short_description
+        - status
+        - department
+        - location
+        - work_mode
+        - employment_type
+        - published_at
+        - application_deadline
+        - is_accepting_applications
+        - overview
+        - primary_duties
+        - qualifications
+        - meta_title
+        - meta_description
+        - related
+      properties:
+        title:
+          type: string
+        slug:
+          type: string
+        short_description:
+          type: string
+        status:
+          $ref: '#/components/schemas/CareerJobPublicStatus'
+        department:
+          $ref: '#/components/schemas/CareerDepartment'
+        location:
+          $ref: '#/components/schemas/CareerLocation'
+        work_mode:
+          $ref: '#/components/schemas/CareerWorkMode'
+        employment_type:
+          $ref: '#/components/schemas/CareerEmploymentType'
+        published_at:
+          type: string
+          format: date-time
+          description: Source for schema.org JobPosting `datePosted` in Next.js.
+        application_deadline:
+          description: Source for schema.org JobPosting `validThrough` in Next.js when present.
+          type:
+            - string
+            - 'null'
+          format: date-time
+        is_accepting_applications:
+          type: boolean
+        overview:
+          type: string
+          description: Sanitized HTML rendered from the stored rich content.
+        primary_duties:
+          type: string
+          description: Sanitized HTML rendered from the stored rich content.
+        qualifications:
+          type: string
+          description: Sanitized HTML rendered from the stored rich content.
+        meta_title:
+          type:
+            - string
+            - 'null'
+        meta_description:
+          type:
+            - string
+            - 'null'
+        related:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/CareerJobListItem'
+    CareerDepartmentListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CareerDepartmentWithOpenJobs'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    CareerJobPageResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - links
+        - meta
+        - success
+        - message
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CareerJobListItem'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    CareerJobDetailResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/CareerJobDetail'
+        success:
+          type: boolean
+          const: true
+        message:
+          $ref: '#/components/schemas/NullableMessage'
+    CareerApplicationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - full_name
+        - email
+        - phone
+        - terms_accepted
+        - resume
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 255
+          description: Required RFC-valid email address; it is trimmed and normalized to lowercase.
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 50
+        cover_letter:
+          type:
+            - string
+            - 'null'
+          maxLength: 5000
+        terms_accepted:
+          type: boolean
+          const: true
+        website:
+          type:
+            - string
+            - 'null'
+          maxLength: 0
+          description: Optional honeypot; it must be omitted, null, or empty.
+        resume:
+          type: string
+          format: binary
+          description: Required PDF, DOC, or DOCX file, maximum 5 MiB.
+    CareerApplicationAcknowledgement:
+      type: object
+      additionalProperties: false
+      required:
+        - reference
+        - status
+        - submitted_at
+      properties:
+        reference:
+          type: string
+          pattern: '^APP-[0-9]{8}-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{8}$'
+        status:
+          type: string
+          const: received
+        submitted_at:
+          type: string
+          format: date-time
+    CareerApplicationResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - success
+        - message
+      properties:
+        data:
+          $ref: '#/components/schemas/CareerApplicationAcknowledgement'
         success:
           type: boolean
           const: true

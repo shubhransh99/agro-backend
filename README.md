@@ -5,7 +5,7 @@ Laravel and Filament backend for the Agro Pharma OEM platform. This application 
 - A versioned JSON API for the public website and future integrations.
 - A Filament administration panel for managing content, products, inquiries, and other business modules.
 
-The Product Catalog, Lead Management, Global Site Settings, Newsletter Subscriptions, and News & Media modules are implemented and undergoing user acceptance testing. Other domain modules remain in planning. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
+The Product Catalog, Lead Management, Global Site Settings, Newsletter Subscriptions, News & Media, and Careers modules are implemented and awaiting or undergoing user acceptance testing. Testimonials are deferred. OEM/R&D presentation content remains static in Next.js, with no backend planned now. See `.agents/project_status.md` for current progress and `.agents/crude_modules.md` for approved and draft module designs.
 
 ## Current implementation status
 
@@ -24,6 +24,7 @@ Implemented:
 - Idempotent Newsletter Subscription API and index/review-only Filament resource
 - News & Media domain code with shared categories, rich News Posts, scheduled Events, and a unified image gallery
 - Four News & Media Filament resources and six API-key-protected read endpoints
+- Careers Departments, Job Openings, private Job Applications, three Filament resources, and four API-key-protected endpoints
 - OpenAPI 3.1 contract and environment-gated Swagger UI
 - Local public-disk uploads for development catalog, site-settings, News & Media, and rich-editor files
 
@@ -33,10 +34,13 @@ In progress or deferred:
 - Lead Management user acceptance testing and production CAPTCHA or Turnstile
 - Global Site Settings and Newsletter Subscriptions user acceptance testing
 - News & Media user acceptance testing
+- Careers user acceptance testing
 - Catalog-specific and News & Media automated tests
 - Restricted Filament roles and policies beyond the current trusted administrator
-- Persistent production object storage and deployment configuration
-- Remaining OEM, careers, and testimonial modules
+- Persistent production object storage and deployment configuration, including private Careers resume storage
+- CAPTCHA or Turnstile for Careers applications before production
+- Testimonials and Reviews module (deferred)
+- OEM/R&D capability content remains static in Next.js; no backend module is planned now
 
 ## Technology
 
@@ -191,12 +195,62 @@ GET /api/v1/news-media/events
 GET /api/v1/news-media/events/{slug}
 GET /api/v1/news-media/gallery
 GET /api/v1/site-settings
+GET /api/v1/careers/departments
+GET /api/v1/careers/jobs
+GET /api/v1/careers/jobs/{slug}
+POST /api/v1/careers/jobs/{slug}/applications
 POST /api/v1/contact-enquiries
 POST /api/v1/product-leads
 POST /api/v1/newsletter-subscriptions
 ```
 
 Brand Product lists support search, category, and Crop Section `crop_slug` filters, plus sorting and pagination. Filter crop options contain only `name` and `slug`, and are derived from Crop Sections belonging to published products. Brand Product detail returns ordered, flat `crop_sections`. Technical Grade, Bulk Products, and Exports expose their independent table-oriented schemas. Only published records are returned.
+
+## Careers API
+
+All Careers calls require `X-API-Key`. Read routes use the read throttle; applications use the submission throttle. Requests reject unknown query, body, and file fields with HTTP 422.
+
+- `GET /api/v1/careers/departments` returns active departments ordered by configured order, name, then identifier. Each item contains `name`, `slug`, nullable `description`, and `open_jobs_count`; departments with zero open jobs remain visible.
+- `GET /api/v1/careers/jobs` returns only publicly open jobs. Filters are `search`, exact `department` slug, `work_mode` (`on_site`, `hybrid`, `remote`), `employment_type` (`full_time`, `part_time`, `contract`, `internship`), `sort`, `page`, and `per_page` (default 12, maximum 48). Sort accepts `relevance`, `newest`, `deadline_asc`, `title_asc`, or `title_desc`.
+- `GET /api/v1/careers/jobs/{slug}` returns an already released published or closed job in an active department. It includes the list facts, structured `location` (`display`, `city`, `region`, `country`), sanitized `overview`, `primary_duties`, and `qualifications` HTML, nullable `meta_title` and `meta_description`, and up to three related publicly open jobs. Expired published and closed jobs remain visible with `is_accepting_applications: false`.
+- `POST /api/v1/careers/jobs/{slug}/applications` accepts applications only for a currently open route job. Duplicate applications are allowed and throttled. No public endpoint reads applications or exposes a resume URL.
+
+A multipart application accepts exactly `full_name`, `email`, `phone`, optional `cover_letter` up to 5000 characters, literal `terms_accepted=true`, optional empty `website`, and required `resume`. The resume must be PDF, DOC, or DOCX and no larger than 5 MiB. Submit from server-only Next.js code so the API key stays private:
+
+```bash
+curl -X POST "$AGRO_BACKEND_URL/api/v1/careers/jobs/senior-formulation-scientist/applications" \
+  -H "X-API-Key: $AGRO_BACKEND_API_KEY" \
+  -H "Accept: application/json" \
+  -F "full_name=Priya Sharma" \
+  -F "email=priya.sharma@example.com" \
+  -F "phone=+91 98765 43210" \
+  -F "cover_letter=I would like to apply for this role." \
+  -F "terms_accepted=true" \
+  -F "website=" \
+  -F "resume=@./resume.pdf;type=application/pdf"
+```
+
+A successful submission returns HTTP 201 with only a public acknowledgement:
+
+```json
+{
+  "data": {
+    "reference": "APP-20261222-7HJK3MNP",
+    "status": "received",
+    "submitted_at": "2026-12-22T10:15:00+00:00"
+  },
+  "success": true,
+  "message": null
+}
+```
+
+The backend records direct connection metadata. It does not accept caller-controlled client metadata. Email notifications are deferred.
+
+### Careers SEO and static frontend boundary
+
+Next.js owns Careers canonical URLs, sitemap inclusion, Open Graph output, and JobPosting JSON-LD. Map backend `published_at` to `datePosted`, `application_deadline` to `validThrough`, and map `location`, `work_mode`, and `employment_type` to the matching schema.org values. Use `is_accepting_applications` to suppress or adjust application actions for closed or expired jobs. Backend `meta_title` and `meta_description` may drive job-page metadata, with the global site SEO fields as fallbacks.
+
+The Careers hero, culture copy, and Life at Willowood content/assets remain static in Next.js. OEM/R&D capability content is also static in Next.js, with no backend planned now. Testimonials are deferred; there is no Testimonials API or Filament workflow.
 
 ## News & Media API
 
@@ -444,6 +498,29 @@ Contact Enquiries use `new`, `in_progress`, `resolved`, and `spam`. Product Lead
 7. Review both lead types in Filament, update only status and internal notes, and confirm submitted fields cannot be changed.
 8. Confirm direct transport metadata is recorded without trusting a caller-supplied `X-Client-IP` value.
 9. Add and verify CAPTCHA or Turnstile before production release.
+
+## Careers administration and UAT
+
+The Careers migrations are applied. Filament provides:
+
+- `Careers > Departments` for department content, active state, and ordering.
+- `Careers > Job Openings` for draft/published/closed openings, structured location, work/employment values, rich content, publication/deadline rules, ordering, and SEO fields.
+- `Careers > Job Applications` as an authenticated index/review-only workflow. Submitted applicant, job snapshot, consent, transport, and resume metadata remain immutable; administrators may edit only status and internal notes. `Download Resume` is an authenticated private action and does not create a public resume URL.
+
+### Careers UAT checklist
+
+1. Confirm the applied Careers migrations and all three Filament resources.
+2. Create active and inactive Departments, verify ordering and open-job counts, and confirm a department with an open job cannot be deactivated.
+3. Create draft, published, expired, and closed Job Openings. Verify only currently open jobs appear in the list, while released expired/closed jobs remain detail-visible and stop accepting applications.
+4. Verify every list filter, sort, pagination default/maximum, strict unknown-parameter rejection, missing/invalid API key, throttle, and detail 404 through Swagger UI.
+5. Verify detail rich HTML is sanitized, structured location and SEO fields are returned, and related jobs contain no more than three publicly open records.
+6. Submit valid PDF, DOC, and DOCX applications and confirm HTTP 201 returns only reference, constant status `received`, and submission time. Confirm duplicates are accepted subject to throttling.
+7. Confirm invalid type/size, missing required fields, cover letters over 5000 characters, non-literal consent, populated honeypot, extra fields/files, and non-accepting job slugs return HTTP 422.
+8. Confirm applications have no public read endpoint or resume URL. Review one in Filament, change only status/internal notes, and download the resume only through an authenticated admin session.
+9. Confirm direct IP/user-agent metadata is stored without trusting caller-supplied metadata, and verify failed application writes do not leave orphaned resume files.
+10. Confirm Next.js owns hero/culture/Life at Willowood content, canonical, sitemap, Open Graph, and JobPosting JSON-LD mapping.
+
+Production-grade private object storage and CAPTCHA or Turnstile remain required before release. Email notifications, Testimonials, deployment, and storage-provider changes are not part of this documentation work.
 
 ## Global Site Settings administration and UAT
 

@@ -35,38 +35,44 @@ This file contains the initial draft concepts and schema suggestions for all mod
 
 ---
 
-## 2. Careers & Job Portal Module
-Divided into 3 tables:
+## 2. Careers & Job Portal Module (Approved / Implemented)
 
-### A. Departments (Master Table)
-* **Fields:**
-  * `title` (String, Required)
-  * `slug` (String, Unique)
-  * `is_active` (Boolean, Default: true)
+The Careers domain is implemented in three tables. Its public content and application APIs require the server-side API key. Careers migrations await execution and the module awaits UAT.
 
-### B. Jobs / Career Openings
-* **Fields:**
-  * `title` (String, Required)
-  * `slug` (String, Unique)
-  * `department_id` (Foreign Key to Departments)
-  * `location` (String, Default: "Bhopal, Madhya Pradesh, India")
-  * `employment_type` (Enum: `full_time`, `part_time`, `contract`, `remote`)
-  * `contract_type` (String, e.g., "Permanent Position")
-  * `overview` (Rich Text)
-  * `duties` (Rich Text / Repeater)
-  * `qualifications` (Rich Text / Repeater)
-  * `application_deadline` (Date, Nullable)
-  * `is_active` (Boolean, Default: true)
+### A. Departments
+* **Table:** `departments`.
+* **Fields:** Unique `name` and `slug`, nullable `description`, non-negative `sort_order`, `is_active`, and timestamps.
+* Active departments are ordered by configured order, name, then identifier. The public count includes only currently open jobs. An active department may have zero open jobs. A department cannot be deactivated while it owns a publicly open job.
+
+### B. Job Openings
+* **Table:** `job_openings` with a required Department relation.
+* **Content:** Required title with a unique slug, short description, display location plus nullable city/region/two-letter country, work mode (`on_site`, `hybrid`, `remote`), employment type (`full_time`, `part_time`, `contract`, `internship`), sanitized rich `overview`, `primary_duties`, and `qualifications`, publication/deadline fields, configured order, and nullable SEO title/description.
+* **Workflow:** Status is `draft`, `published`, or `closed`. Drafts may be incomplete. Published/closed records require public content and an active department. Publishing sets the publication time when omitted; future publication and publishing after the deadline are rejected.
+* **Visibility:** Lists expose only publicly open jobs: published, already released, deadline not passed, active department. Detail also exposes closed and deadline-expired published jobs after release, with `is_accepting_applications: false`. Drafts, future publications, and jobs in inactive departments remain private.
+* **Related Jobs:** Detail returns up to three other publicly open jobs, preferring the same department before configured/newest ordering.
 
 ### C. Job Applications
-* **Fields:**
-  * `job_id` (Foreign Key to Jobs, Disabled in Admin Form)
-  * `full_name` (String, Required)
-  * `email` (String, Required, Email)
-  * `phone` (String, Nullable)
-  * `resume_path` (File Upload, PDF/DOCX allowed, max 5MB)
-  * `cover_letter` (Text, Nullable)
-  * `status` (Enum: `applied`, `shortlisted`, `interviewed`, `rejected`, `hired`, Default: `applied`)
+* **Table:** `job_applications` with the job relation, unique public reference, job/department snapshots, applicant fields, private resume metadata, nullable cover letter, consent, direct IP/user-agent metadata, internal notes, timestamps, and status (`applied`, `shortlisted`, `interviewed`, `rejected`, `hired`, `spam`).
+* **Submission:** `POST /api/v1/careers/jobs/{slug}/applications` accepts multipart `full_name`, RFC-valid `email`, required `phone`, optional `cover_letter` up to 5000 characters, literal `terms_accepted: true`, optional empty `website` honeypot, and one required PDF/DOC/DOCX resume up to 5 MiB. Unknown body or file fields fail validation.
+* **Acknowledgement:** Accepted submissions return HTTP 201 with only `reference`, constant public status `received`, and `submitted_at`. Duplicate applications are allowed and throttled. The internal workflow starts at `applied`.
+* **Privacy:** There are no public application read endpoints and no public resume URL. Resumes use private local storage under the Careers prefix, metadata comes from the direct connection, and failed writes clean up uploaded files. Email notifications are deferred.
+
+### D. Public API and Frontend Boundary
+* `GET /api/v1/careers/departments` returns active ordered departments with open-job counts.
+* `GET /api/v1/careers/jobs` supports `search`, exact department slug, work mode, employment type, sort (`relevance`, `newest`, `deadline_asc`, `title_asc`, `title_desc`), and pagination (`per_page` default 12, maximum 48).
+* `GET /api/v1/careers/jobs/{slug}` returns list facts, sanitized rich content, SEO fields, and related jobs.
+* All requests reject unknown inputs, use the standard API envelope, require `X-API-Key`, and use read or submission throttling as appropriate.
+* Next.js owns canonical URLs, sitemap inclusion, Open Graph output, and JobPosting JSON-LD. It maps `published_at` to `datePosted`, `application_deadline` to `validThrough`, structured location/work/employment facts to schema.org values, and omits or adjusts application actions when `is_accepting_applications` is false.
+* The Careers hero, culture content, and Life at Willowood section are static Next.js content and assets. They are not backend-managed.
+
+### E. Filament
+* `Careers > Departments` manages department content, active state, and ordering.
+* `Careers > Job Openings` manages draft/published/closed openings, rich content, location, publication/deadline, ordering, and SEO fields.
+* `Careers > Job Applications` is authenticated, index/review only. Submitted applicant/job/resume metadata is immutable; administrators may update only status and internal notes. `Download Resume` is an authenticated private action and no public file URL is exposed.
+
+### F. Adjacent Static Frontend Decisions
+* The Careers hero, culture content, and Life at Willowood section remain static Next.js content.
+* OEM and R&D capability pages also remain static Next.js content. No OEM/R&D backend module is planned for the current scope.
 
 ---
 
@@ -239,7 +245,7 @@ This module has four fixed catalog groups. Their categories are dynamic and flat
 
 ---
 
-## 5. Testimonials & Reviews Module
+## 5. Testimonials & Reviews Module (Deferred / Future)
 * **Fields:**
   * `author_name` (String, Required)
   * `designation` (String, Nullable)
